@@ -544,13 +544,58 @@ describe('initializeAutoConnect without a blind disconnect', () => {
     expect(adapter.connect).not.toHaveBeenCalled();
   });
 
-  it('removes the impersonated address on start-up, also with autoConnect false', async () => {
+  it('removes both EVM and Solana impersonated addresses on start-up, also with autoConnect false', async () => {
     impersonatedHelpers.setImpersonated('0x0000000000000000000000000000000000000001');
+    window.localStorage.setItem(
+      'satellite-connect:impersonatedSolanaAddress',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    );
     const store = createSatelliteConnectStore({ adapter: createAdapter(OrbitAdapter.EVM, ['MetaMask']) });
 
     await store.getState().initializeAutoConnect(false);
 
     expect(impersonatedHelpers.getImpersonated()).toBeFalsy();
+    expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
+  });
+
+  it('skips auto-reconnect for the Solana impersonated connector', async () => {
+    const solanaAdapter = createAdapter(OrbitAdapter.SOLANA, ['Impersonated Connector', 'Phantom']);
+    lastConnectedConnectorHelpers.setLastConnectedConnector({
+      connectorType: `${OrbitAdapter.SOLANA}:impersonatedwallet`,
+      chainId: 'mainnet',
+    });
+    window.localStorage.setItem(
+      'satellite-connect:impersonatedSolanaAddress',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    );
+    const store = createSatelliteConnectStore({ adapter: solanaAdapter });
+
+    await store.getState().initializeAutoConnect(true);
+
+    expect(solanaAdapter.reconnect).not.toHaveBeenCalled();
+    expect(solanaAdapter.connect).not.toHaveBeenCalled();
+    expect(store.getState().activeConnection).toBeUndefined();
+    expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
+  });
+
+  it('removes Solana impersonated address on disconnectAll and on disconnecting the last connection', async () => {
+    const solanaAdapter = createAdapter(OrbitAdapter.SOLANA, ['Impersonated Connector']);
+    const store = createSatelliteConnectStore({ adapter: solanaAdapter });
+
+    window.localStorage.setItem(
+      'satellite-connect:impersonatedSolanaAddress',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    );
+    await store.getState().connect({ connectorType: `${OrbitAdapter.SOLANA}:impersonatedwallet`, chainId: 'devnet' });
+    await store.getState().disconnect(`${OrbitAdapter.SOLANA}:impersonatedwallet`);
+    expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
+
+    window.localStorage.setItem(
+      'satellite-connect:impersonatedSolanaAddress',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    );
+    await store.getState().disconnectAll();
+    expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
   });
 
   it('keeps a live Safe connection inside Safe{Wallet} instead of connecting it again', async () => {

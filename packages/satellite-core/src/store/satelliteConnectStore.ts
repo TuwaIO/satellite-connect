@@ -2,6 +2,7 @@ import {
   ConnectorType,
   delay,
   getAdapterFromConnectorType,
+  getBrowserStorage,
   getConnectorTypeFromName,
   getWalletFromConnectorType,
   IMPERSONATED_CONNECTOR_ID,
@@ -34,6 +35,21 @@ const immer = new Immer({ autoFreeze: false });
 // page loads), and how often it looks
 const WALLET_WAIT_MS = 1500;
 const WALLET_POLL_MS = 100;
+
+const IMPERSONATED_SOLANA_STORAGE_KEY = 'satellite-connect:impersonatedSolanaAddress';
+
+// Clears both EVM and Solana impersonated addresses so an impersonated session never survives a reload or disconnect
+const clearImpersonatedAddresses = () => {
+  impersonatedHelpers.removeImpersonated();
+  const helpers = impersonatedHelpers as typeof impersonatedHelpers & {
+    removeImpersonatedSolana?: () => void;
+  };
+  if (typeof helpers.removeImpersonatedSolana === 'function') {
+    helpers.removeImpersonatedSolana();
+  } else {
+    getBrowserStorage()?.removeItem(IMPERSONATED_SOLANA_STORAGE_KEY);
+  }
+};
 
 /**
  * Creates the Satellite Connect store: a vanilla Zustand store (`zustand/vanilla`) that holds the wallet connections
@@ -406,7 +422,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
       if (isSuperseded()) return;
       set({ connectionError: undefined, switchNetworkError: undefined });
       // An impersonated session does not survive a reload
-      impersonatedHelpers.removeImpersonated();
+      clearImpersonatedAddresses();
 
       // Cleanup old recently connected connectors (older than 7 days)
       const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -429,9 +445,14 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
       const lastConnectedConnector = lastConnectedConnectorHelpers.getLastConnectedConnector();
       const isRestorable =
         !!lastConnectedConnector &&
-        ![IMPERSONATED_CONNECTOR_ID, 'walletconnect', 'coinbase', 'coinbasewallet', 'bitgetwallet'].includes(
-          getWalletFromConnectorType(lastConnectedConnector.connectorType) ?? '',
-        ) &&
+        ![
+          IMPERSONATED_CONNECTOR_ID,
+          'impersonated',
+          'walletconnect',
+          'coinbase',
+          'coinbasewallet',
+          'bitgetwallet',
+        ].includes(getWalletFromConnectorType(lastConnectedConnector.connectorType) ?? '') &&
         // The same origin can hold a wallet of a chain family this app does not use (saved by another app)
         !!findAdapter(getAdapterFromConnectorType(lastConnectedConnector.connectorType));
 
@@ -718,7 +739,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           const finalState = get();
           if (Object.keys(finalState.connections).length === 0) {
             lastConnectedConnectorHelpers.removeLastConnectedConnector();
-            impersonatedHelpers.removeImpersonated();
+            clearImpersonatedAddresses();
           } else if (finalState.activeConnection) {
             // Update last connected to the current active one
             lastConnectedConnectorHelpers.setLastConnectedConnector(
@@ -763,7 +784,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           connectionError: undefined,
           switchNetworkError: undefined,
         });
-        impersonatedHelpers.removeImpersonated();
+        clearImpersonatedAddresses();
       },
 
       /**

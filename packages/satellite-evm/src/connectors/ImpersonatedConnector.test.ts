@@ -88,4 +88,24 @@ describe('ImpersonatedConnector & safeSdkOptions', () => {
     const connector = connectorFn(mockConfig);
     await expect(connector.connect()).rejects.toThrow('Failed to connect.');
   });
+
+  it('rejects Solana addresses and malformed strings from impersonated storage', async () => {
+    const mockConfig = {
+      chains: [{ id: 1, name: 'Mainnet', rpcUrls: { default: { http: ['https://rpc'] } } }],
+      emitter: { emit: vi.fn(), on: vi.fn() },
+    } as any;
+    const connector = impersonated({})(mockConfig);
+    await connector.setup?.();
+
+    for (const invalid of ['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'not-an-address', '0x123', '   ', '']) {
+      vi.mocked(impersonatedHelpers.getImpersonated).mockReturnValue(invalid);
+      const provider = await connector.getProvider();
+      const accounts = await provider.request({ method: 'eth_accounts' });
+      expect(accounts).toEqual([]);
+    }
+
+    vi.mocked(impersonatedHelpers.getImpersonated).mockReturnValue('  0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045  ');
+    const provider = await connector.getProvider();
+    expect(await provider.request({ method: 'eth_accounts' })).toEqual(['0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045']);
+  });
 });
