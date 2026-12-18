@@ -426,4 +426,53 @@ describe('satelliteEVMAdapter', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith();
   });
+
+  it('reads the target connector account and chain from config.state.connections instead of global getConnection', async () => {
+    const metaMask = { ...mockMetaMaskConnector, uid: 'metamask-uid' } as unknown as WagmiConnector;
+    const rabby = { name: 'Rabby Wallet', uid: 'rabby-uid' } as unknown as WagmiConnector;
+    vi.mocked(wagmiCore.getConnectors).mockReturnValue([metaMask, rabby]);
+
+    // Global wagmi active connection points to Rabby while MetaMask's own connection holds a different address & chain
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: '0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+      chainId: 8453,
+      isConnected: true,
+      connector: rabby,
+      chain: { rpcUrls: { default: { http: ['https://base.rpc.example'] } } },
+    } as any);
+    vi.mocked(wagmiCore.getChains).mockReturnValue([
+      { id: 10, rpcUrls: { default: { http: ['https://optimism.rpc.example'] } } },
+      { id: 8453, rpcUrls: { default: { http: ['https://base.rpc.example'] } } },
+    ] as unknown as ReturnType<typeof wagmiCore.getChains>);
+
+    const config = {
+      state: {
+        connections: new Map([
+          [rabby.uid, { connector: rabby, accounts: ['0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'], chainId: 8453 }],
+        ]),
+        current: rabby.uid,
+      },
+    } as unknown as Config;
+
+    vi.mocked(wagmiCore.connect).mockImplementationOnce(async (_cfg, params) => {
+      const conn = params.connector as WagmiConnector;
+      config.state.connections.set(conn.uid, {
+        connector: conn,
+        accounts: ['0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'],
+        chainId: 10,
+      });
+      return {} as any;
+    });
+
+    const adapter = satelliteEVMAdapter(config, mockChains);
+    const connection = await adapter.connect({
+      connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+      chainId: 10,
+    });
+
+    expect(connection.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+    expect(connection.address).toBe('0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+    expect(connection.chainId).toBe(10);
+    expect(connection.rpcURL).toBe('https://optimism.rpc.example');
+  });
 });

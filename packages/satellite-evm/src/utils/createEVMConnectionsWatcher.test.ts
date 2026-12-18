@@ -271,4 +271,68 @@ describe('createEVMConnectionsWatcher', () => {
     changeHandler?.([{}], []);
     expect(updateActiveConnection).toHaveBeenCalledWith(expect.objectContaining({ chainId: 10, address: '0xabc' }));
   });
+
+  it('pins the specific connector inside signMessage on initial sync and watchConnections updates', async () => {
+    let changeHandler: ((connections: any[], prevConnections: any[]) => void) | undefined;
+    vi.mocked(wagmiCore.watchConnections).mockImplementation((_config, options) => {
+      changeHandler = options.onChange as any;
+      return () => {};
+    });
+
+    const metaMaskConnector = { name: 'MetaMask', uid: 'mm-uid' } as any;
+    const rabbyConnector = { name: 'Rabby Wallet', uid: 'rabby-uid' } as any;
+
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: MATCHING_ADDRESS,
+      chainId: 1,
+      isConnected: true,
+      connector: metaMaskConnector,
+    } as any);
+    vi.mocked(wagmiCore.signMessage).mockResolvedValue('0xsig');
+
+    const updateActiveConnection = vi.fn();
+
+    createEVMConnectionsWatcher(
+      { wagmiConfig: mockWagmiConfig },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: MATCHING_ADDRESS,
+          chainId: 1,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+          connector: metaMaskConnector,
+        },
+        disconnect: vi.fn(),
+        updateActiveConnection,
+      },
+    );
+
+    // Verify initial sync binds the connector
+    expect(updateActiveConnection).toHaveBeenCalledTimes(1);
+    const initialSign = updateActiveConnection.mock.calls[0][0].signMessage;
+    await initialSign('hello initial');
+    expect(wagmiCore.signMessage).toHaveBeenLastCalledWith(mockWagmiConfig, {
+      message: 'hello initial',
+      connector: metaMaskConnector,
+    });
+
+    // Verify watchConnections change handler also binds the connector
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 10,
+      isConnected: true,
+      connector: rabbyConnector,
+    } as any);
+
+    changeHandler?.([{ accounts: [NEW_ADDRESS], connector: rabbyConnector }], []);
+    expect(updateActiveConnection).toHaveBeenCalledTimes(2);
+    const updatedSign = updateActiveConnection.mock.calls[1][0].signMessage;
+    await updatedSign('hello updated');
+    expect(wagmiCore.signMessage).toHaveBeenLastCalledWith(mockWagmiConfig, {
+      message: 'hello updated',
+      connector: rabbyConnector,
+    });
+  });
 });

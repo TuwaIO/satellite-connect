@@ -122,13 +122,37 @@ export function satelliteEVMAdapter(
 
   // The current wagmi connection of `connector` as a Satellite connection
   const currentConnection = (connectorType: ConnectorType, connector: ConnectorEVM): EVMConnection => {
+    // Prefer this connector's own entry in config.state.connections over global getConnection(config)
+    // so a concurrent wallet switch cannot mix another connector's address or chainId into this record.
+    const ownConnection = connector.uid ? config.state?.connections?.get(connector.uid) : undefined;
+    if (ownConnection) {
+      const rpcURL =
+        chains.find(({ id }) => id === ownConnection.chainId)?.rpcUrls?.default?.http?.[0] ??
+        getChains(config)?.find(({ id }) => id === ownConnection.chainId)?.rpcUrls?.default?.http?.[0] ??
+        mainnet.rpcUrls.default.http[0];
+      return {
+        connectorType,
+        address: ownConnection.accounts[0] ?? zeroAddress,
+        chainId: ownConnection.chainId ?? mainnet.id,
+        rpcURL,
+        isConnected: true,
+        isContractAddress: false,
+        icon: connector?.icon?.trim(),
+        connector,
+        // Of this connector, not wagmi's current one: another wallet that answers while this one is asked to sign changes that
+        signMessage: (message: string) => signMessage(config, { message, connector }),
+      };
+    }
+
     const account = getConnection(config);
+    const matchesConnector = !account?.connector?.uid || !connector.uid || account.connector.uid === connector.uid;
     return {
       connectorType,
-      address: account.address ?? zeroAddress,
-      chainId: account.chainId ?? mainnet.id,
-      rpcURL: account.chain?.rpcUrls.default.http[0] ?? mainnet.rpcUrls.default.http[0],
-      isConnected: account.isConnected,
+      address: (matchesConnector ? account?.address : undefined) ?? zeroAddress,
+      chainId: (matchesConnector ? account?.chainId : undefined) ?? mainnet.id,
+      rpcURL:
+        (matchesConnector ? account?.chain?.rpcUrls.default.http[0] : undefined) ?? mainnet.rpcUrls.default.http[0],
+      isConnected: matchesConnector ? Boolean(account?.isConnected) : false,
       isContractAddress: false,
       icon: connector?.icon?.trim(),
       connector,
@@ -145,7 +169,8 @@ export function satelliteEVMAdapter(
     chainId: number | string,
   ) => {
     if (config.state.current !== connector.uid) await switchConnection(config, { connector });
-    if (Number(chainId) && getConnection(config).chainId !== Number(chainId)) {
+    const ownChainId = config.state?.connections?.get(connector.uid)?.chainId ?? getConnection(config).chainId;
+    if (Number(chainId) && ownChainId !== Number(chainId)) {
       await switchChain(config, { chainId: Number(chainId), connector }).catch(() => undefined);
     }
     ownConnectorUids.add(connector.uid);

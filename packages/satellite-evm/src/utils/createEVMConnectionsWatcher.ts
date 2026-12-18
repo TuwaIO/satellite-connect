@@ -212,7 +212,7 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
       }
     }
 
-    const currentConnector = currentConnection.connector;
+    const currentConnector = currentConnection.connector ?? activeConnection?.connector;
 
     // Determine the connector type, fallback to existing if connector is unavailable
     const currentConnectorType = currentConnector
@@ -226,7 +226,11 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
       chainId: currentConnection.chainId,
       rpcURL: currentConnection?.chain?.rpcUrls.default.http[0],
       isConnected: true,
-      signMessage: (message: string) => signMessage(wagmiConfig, { message }),
+      ...(currentConnector ? { connector: currentConnector } : {}),
+      // Pin the specific connector instance so a concurrent active-connector switch in wagmi
+      // cannot redirect signing to a different wallet.
+      signMessage: (message: string) =>
+        signMessage(wagmiConfig, currentConnector ? { message, connector: currentConnector } : { message }),
     };
 
     // Update the global store with the new connector state
@@ -241,8 +245,12 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
   if (activeConnection && getAdapterFromConnectorType(activeConnection.connectorType) === OrbitAdapter.EVM) {
     const currentConnection = getConnection(wagmiConfig);
     if (currentConnection && currentConnection.isConnected) {
+      const pinnedConnector = currentConnection.connector ?? activeConnection.connector;
       updateActiveConnection({
-        signMessage: (message: string) => signMessage(wagmiConfig, { message }),
+        ...(pinnedConnector ? { connector: pinnedConnector } : {}),
+        // Pin the specific connector instance so signing stays bound to this wallet.
+        signMessage: (message: string) =>
+          signMessage(wagmiConfig, pinnedConnector ? { message, connector: pinnedConnector } : { message }),
       });
     }
   }
