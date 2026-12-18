@@ -151,8 +151,21 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           address: connector.address,
           chainId: connector.chainId,
         });
-        // Update only the isContractAddress property
-        get().updateActiveConnection({ ...connector, isContractAddress });
+        // Re-check the live connection after the async RPC: drop stale results if the wallet
+        // disconnected or switched account/chain meanwhile, and patch only isContractAddress
+        // so concurrent updates to other fields are never overwritten by a stale snapshot.
+        const liveConnection = get().connections[connector.connectorType];
+        if (
+          !liveConnection ||
+          liveConnection.address !== connector.address ||
+          liveConnection.chainId !== connector.chainId
+        ) {
+          return;
+        }
+        get().updateActiveConnection({
+          connectorType: connector.connectorType,
+          isContractAddress,
+        });
       } catch (e) {
         console.warn(`[Satellite] Could not check whether ${connector.address} is a contract:`, e);
       }

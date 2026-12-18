@@ -572,4 +572,70 @@ describe('SatelliteConnectStore', () => {
       expect(evm.stop).not.toHaveBeenCalled();
     });
   });
+
+  describe('readContractAddress concurrency safety', () => {
+    it('does not overwrite a newer address or chainId when checkIsContractAddress resolves late', async () => {
+      let resolveCheck!: (value: boolean) => void;
+      mockEvmAdapter.checkIsContractAddress = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveCheck = resolve;
+          }),
+      );
+
+      const store = createSatelliteConnectStore({ adapter: mockEvmAdapter });
+      const connecting = store.getState().connect({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 1,
+      });
+
+      await vi.waitFor(() => expect(mockEvmAdapter.checkIsContractAddress).toHaveBeenCalledTimes(1));
+
+      // Simulate a concurrent account and network switch while checkIsContractAddress is in flight
+      store.getState().updateActiveConnection({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        address: '0x2222222222222222222222222222222222222222',
+        chainId: 8453,
+      });
+
+      resolveCheck(true);
+      await connecting;
+
+      const active = store.getState().activeConnection;
+      expect(active?.address).toBe('0x2222222222222222222222222222222222222222');
+      expect(active?.chainId).toBe(8453);
+      expect(active?.isContractAddress).toBe(false);
+    });
+
+    it('merges only isContractAddress into the live connection when account and chain still match', async () => {
+      let resolveCheck!: (value: boolean) => void;
+      mockEvmAdapter.checkIsContractAddress = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveCheck = resolve;
+          }),
+      );
+
+      const store = createSatelliteConnectStore({ adapter: mockEvmAdapter });
+      const connecting = store.getState().connect({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 1,
+      });
+
+      await vi.waitFor(() => expect(mockEvmAdapter.checkIsContractAddress).toHaveBeenCalledTimes(1));
+
+      // Another non-identity property updates while checkIsContractAddress is in flight
+      store.getState().updateActiveConnection({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        rpcURL: 'https://updated.rpc.example',
+      });
+
+      resolveCheck(true);
+      await connecting;
+
+      const active = store.getState().activeConnection;
+      expect(active?.isContractAddress).toBe(true);
+      expect(active?.rpcURL).toBe('https://updated.rpc.example');
+    });
+  });
 });
