@@ -951,8 +951,23 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           }
 
           try {
-            // Pass the local updateActiveConnection method from 'get()' to the adapter
-            await foundAdapter.checkAndSwitchNetwork(chainId, targetConnector.chainId, get().updateActiveConnection);
+            // Scope updates to targetConnector.connectorType so switching a non-active adapter's
+            // network (e.g. Solana while EVM is active) never overwrites activeConnection.
+            const scopedUpdate = (patch: Partial<Connector<W>>) =>
+              get().updateActiveConnection({
+                ...patch,
+                connectorType: targetConnector.connectorType,
+              });
+            if (connectorType) {
+              await foundAdapter.checkAndSwitchNetwork(
+                chainId,
+                targetConnector.chainId,
+                scopedUpdate,
+                targetConnector.connectorType,
+              );
+            } else {
+              await foundAdapter.checkAndSwitchNetwork(chainId, targetConnector.chainId, scopedUpdate);
+            }
           } catch (e) {
             set({ switchNetworkError: normalizeError(e) });
           }

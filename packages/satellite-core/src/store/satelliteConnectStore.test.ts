@@ -638,4 +638,43 @@ describe('SatelliteConnectStore', () => {
       expect(active?.rpcURL).toBe('https://updated.rpc.example');
     });
   });
+
+  describe('switchNetwork connectorType scoping', () => {
+    it('updates only the targeted non-active Solana connection without overwriting the active EVM connection', async () => {
+      mockSolanaAdapter.checkAndSwitchNetwork = vi.fn(async (chainId, _currentChainId, updateActiveConnector) => {
+        updateActiveConnector?.({
+          chainId,
+          rpcURL: 'https://api.devnet.solana.com',
+        });
+      });
+
+      const store = createSatelliteConnectStore({ adapter: [mockEvmAdapter, mockSolanaAdapter] });
+
+      // Connect Solana first, then EVM so EVM is activeConnection
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.SOLANA}:phantom` as ConnectorType,
+        chainId: 'mainnet',
+      });
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 1,
+      });
+
+      expect(store.getState().activeConnection?.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+
+      // Switch network on the non-active Solana connection
+      await store.getState().switchNetwork('devnet', `${OrbitAdapter.SOLANA}:phantom` as ConnectorType);
+
+      const state = store.getState();
+      // Active EVM connection must remain untouched
+      expect(state.activeConnection?.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+      expect(state.activeConnection?.chainId).toBe(1);
+      expect(state.activeConnection?.rpcURL).toBe('https://eth.llamarpc.com');
+
+      // Targeted non-active Solana connection must be updated
+      const solanaConn = state.connections[`${OrbitAdapter.SOLANA}:phantom` as ConnectorType];
+      expect(solanaConn?.chainId).toBe('devnet');
+      expect(solanaConn?.rpcURL).toBe('https://api.devnet.solana.com');
+    });
+  });
 });
