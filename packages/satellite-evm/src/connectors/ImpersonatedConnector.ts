@@ -7,13 +7,13 @@ import {
   fromHex,
   getAddress,
   type Hex,
+  isAddress,
   numberToHex,
   RpcRequestError,
   SwitchChainError,
   type TransportConfig,
   UserRejectedRequestError,
   type WalletRpcSchema,
-  zeroAddress,
 } from 'viem';
 import { rpc } from 'viem/utils';
 
@@ -219,9 +219,9 @@ export function impersonated(parameters: ImpersonatedParameters): CreateConnecto
      * @returns Custom provider instance
      */
     async getProvider({ chainId }: { chainId?: number } = {}) {
-      accountAddress = impersonatedHelpers?.getImpersonated()
-        ? [(impersonatedHelpers.getImpersonated() as Address) || zeroAddress]
-        : undefined;
+      const storedAddress = impersonatedHelpers?.getImpersonated()?.trim();
+      accountAddress =
+        storedAddress && isAddress(storedAddress, { strict: false }) ? [storedAddress as Address] : undefined;
       const chain = config.chains.find((x) => x.id === chainId) ?? config.chains[0];
       const url = chain.rpcUrls.default.http[0]!;
 
