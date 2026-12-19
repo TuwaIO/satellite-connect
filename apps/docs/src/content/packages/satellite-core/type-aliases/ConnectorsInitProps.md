@@ -2,7 +2,7 @@
 
 > **ConnectorsInitProps** = `object`
 
-Defined in: [types.ts:7](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L7)
+Defined in: types.ts:7
 
 App metadata for creating wallet connectors, such as the wagmi `walletConnect` and `coinbaseWallet` connectors.
 Satellite Connect does not read it; UI kits such as Nova Connect accept it to configure their connectors.
@@ -13,7 +13,7 @@ Satellite Connect does not read it; UI kits such as Nova Connect accept it to co
 
 > `optional` **appIcons?**: `string`[]
 
-Defined in: [types.ts:21](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L21)
+Defined in: types.ts:21
 
 Array of icon URLs for WalletConnect
 
@@ -23,7 +23,7 @@ Array of icon URLs for WalletConnect
 
 > `optional` **appLogo?**: `string`
 
-Defined in: [types.ts:15](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L15)
+Defined in: types.ts:15
 
 Logo for WalletConnect interface
 
@@ -33,7 +33,7 @@ Logo for WalletConnect interface
 
 > `optional` **appLogoUrl?**: `string`
 
-Defined in: [types.ts:11](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L11)
+Defined in: types.ts:11
 
 Logo URL for Coinbase Wallet
 
@@ -43,7 +43,7 @@ Logo URL for Coinbase Wallet
 
 > **appName**: `string`
 
-Defined in: [types.ts:9](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L9)
+Defined in: types.ts:9
 
 Application name displayed in wallet interfaces
 
@@ -53,7 +53,7 @@ Application name displayed in wallet interfaces
 
 > `optional` **appUrl?**: `string`
 
-Defined in: [types.ts:19](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L19)
+Defined in: types.ts:19
 
 Application URL for WalletConnect
 
@@ -63,7 +63,7 @@ Application URL for WalletConnect
 
 > `optional` **description?**: `string`
 
-Defined in: [types.ts:17](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L17)
+Defined in: types.ts:17
 
 Application description for WalletConnect
 
@@ -73,6 +73,6 @@ Application description for WalletConnect
 
 > `optional` **projectId?**: `string`
 
-Defined in: [types.ts:13](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L13)
+Defined in: types.ts:13
 
 WalletConnect project ID (required for WalletConnect functionality)

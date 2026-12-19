@@ -271,4 +271,377 @@ describe('createEVMConnectionsWatcher', () => {
     changeHandler?.([{}], []);
     expect(updateActiveConnection).toHaveBeenCalledWith(expect.objectContaining({ chainId: 10, address: '0xabc' }));
   });
+
+  it('pins the specific connector inside signMessage on initial sync and watchConnections updates', async () => {
+    let changeHandler: ((connections: any[], prevConnections: any[]) => void) | undefined;
+    vi.mocked(wagmiCore.watchConnections).mockImplementation((_config, options) => {
+      changeHandler = options.onChange as any;
+      return () => {};
+    });
+
+    const metaMaskConnector = { name: 'MetaMask', uid: 'mm-uid' } as any;
+    const rabbyConnector = { name: 'Rabby Wallet', uid: 'rabby-uid' } as any;
+
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: MATCHING_ADDRESS,
+      chainId: 1,
+      isConnected: true,
+      connector: metaMaskConnector,
+    } as any);
+    vi.mocked(wagmiCore.signMessage).mockResolvedValue('0xsig');
+
+    const updateActiveConnection = vi.fn();
+
+    createEVMConnectionsWatcher(
+      { wagmiConfig: mockWagmiConfig },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: MATCHING_ADDRESS,
+          chainId: 1,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+          connector: metaMaskConnector,
+        },
+        disconnect: vi.fn(),
+        updateActiveConnection,
+      },
+    );
+
+    // Verify initial sync binds the connector
+    expect(updateActiveConnection).toHaveBeenCalledTimes(1);
+    const initialSign = updateActiveConnection.mock.calls[0][0].signMessage;
+    await initialSign('hello initial');
+    expect(wagmiCore.signMessage).toHaveBeenLastCalledWith(mockWagmiConfig, {
+      message: 'hello initial',
+      connector: metaMaskConnector,
+    });
+
+    // Verify watchConnections change handler also binds the connector
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 10,
+      isConnected: true,
+      connector: rabbyConnector,
+    } as any);
+
+    changeHandler?.([{ accounts: [NEW_ADDRESS], connector: rabbyConnector }], []);
+    expect(updateActiveConnection).toHaveBeenCalledTimes(2);
+    const updatedSign = updateActiveConnection.mock.calls[1][0].signMessage;
+    await updatedSign('hello updated');
+    expect(wagmiCore.signMessage).toHaveBeenLastCalledWith(mockWagmiConfig, {
+      message: 'hello updated',
+      connector: rabbyConnector,
+    });
+  });
+
+  it('does not disconnect a non-EVM active connection on SIWX rejection', () => {
+    const disconnect = vi.fn();
+
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: mockWagmiConfig,
+        siwx: {
+          enabled: true,
+          isSignedIn: false,
+          isRejected: true,
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.SOLANA}:phantom` as ConnectorType,
+          address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+          chainId: 'mainnet' as unknown as number,
+          rpcURL: 'https://api.mainnet-beta.solana.com',
+          isContractAddress: false,
+          isConnected: true,
+        },
+        disconnect,
+        updateActiveConnection: vi.fn(),
+      },
+    );
+
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it('reconciles mismatched SIWX address and chain immediately on watcher start', () => {
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 10,
+      isConnected: true,
+      connector: { name: 'MetaMask' } as any,
+    } as any);
+
+    const disconnectOnAddress = vi.fn();
+    const updateOnAddress = vi.fn();
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: mockWagmiConfig,
+        siwx: {
+          enabled: true,
+          isSignedIn: true,
+          address: `eip155:10:${OLD_ADDRESS}`,
+          chainId: 'eip155:10',
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: NEW_ADDRESS,
+          chainId: 10,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+        },
+        disconnect: disconnectOnAddress,
+        updateActiveConnection: updateOnAddress,
+      },
+    );
+
+    expect(disconnectOnAddress).toHaveBeenCalledExactlyOnceWith(`${OrbitAdapter.EVM}:metamask`);
+    expect(updateOnAddress).not.toHaveBeenCalled();
+
+    const disconnectOnChain = vi.fn();
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: mockWagmiConfig,
+        siwx: {
+          enabled: true,
+          isSignedIn: true,
+          address: `eip155:1:${NEW_ADDRESS}`,
+          chainId: 'eip155:1',
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: NEW_ADDRESS,
+          chainId: 10,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+        },
+        disconnect: disconnectOnChain,
+        updateActiveConnection: vi.fn(),
+      },
+    );
+
+    expect(disconnectOnChain).toHaveBeenCalledExactlyOnceWith(`${OrbitAdapter.EVM}:metamask`);
+  });
+
+  it('still disconnects on SIWX mismatch even when connectionError is set', () => {
+    let changeHandler: ((connections: any[], prevConnections: any[]) => void) | undefined;
+    vi.mocked(wagmiCore.watchConnections).mockImplementation((_config, options) => {
+      changeHandler = options.onChange as any;
+      return () => {};
+    });
+
+    // Matching at startup, then wallet switches while connectionError is set
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: OLD_ADDRESS,
+      chainId: 1,
+      isConnected: true,
+      connector: { name: 'MetaMask' } as any,
+    } as any);
+
+    const disconnect = vi.fn();
+    const state = {
+      activeConnection: {
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        address: OLD_ADDRESS,
+        chainId: 1,
+        rpcURL: 'https://rpc',
+        isContractAddress: false,
+        isConnected: true,
+      },
+      connectionError: 'Previous error' as string | undefined,
+    };
+
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: mockWagmiConfig,
+        siwx: {
+          enabled: true,
+          isSignedIn: true,
+          address: `eip155:1:${OLD_ADDRESS}`,
+          chainId: 'eip155:1',
+        },
+      },
+      {
+        disconnect,
+        updateActiveConnection: vi.fn(),
+        getState: () => state,
+      },
+    );
+
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 1,
+      isConnected: true,
+      connector: { name: 'MetaMask' } as any,
+    } as any);
+
+    changeHandler?.([{ accounts: [NEW_ADDRESS] }], []);
+    expect(disconnect).toHaveBeenCalledExactlyOnceWith(`${OrbitAdapter.EVM}:metamask`);
+  });
+
+  it('does not disconnect on SIWX mismatch when siwx.enabled is false even if isSignedIn is true', () => {
+    let changeHandler: ((connections: any[], prevConnections: any[]) => void) | undefined;
+    vi.mocked(wagmiCore.watchConnections).mockImplementation((_config, options) => {
+      changeHandler = options.onChange as any;
+      return () => {};
+    });
+
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 10,
+      isConnected: true,
+      connector: { name: 'MetaMask' } as any,
+    } as any);
+
+    const disconnect = vi.fn();
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: mockWagmiConfig,
+        siwx: {
+          enabled: false,
+          isSignedIn: true,
+          address: `eip155:1:${OLD_ADDRESS}`,
+          chainId: 'eip155:1',
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: OLD_ADDRESS,
+          chainId: 1,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+        },
+        disconnect,
+        updateActiveConnection: vi.fn(),
+      },
+    );
+
+    changeHandler?.([{ accounts: [NEW_ADDRESS] }], []);
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it('matches activeConnection against wagmiConfig.state.connections on startup instead of hijacking from another EVM wallet', async () => {
+    const metaMaskConnector = { name: 'MetaMask', uid: 'mm-uid' } as any;
+    const rabbyConnector = { name: 'Rabby Wallet', uid: 'rabby-uid' } as any;
+
+    const multiWalletConfig = {
+      state: {
+        current: rabbyConnector.uid,
+        connections: new Map([
+          [metaMaskConnector.uid, { connector: metaMaskConnector, accounts: [OLD_ADDRESS], chainId: 1 }],
+          [rabbyConnector.uid, { connector: rabbyConnector, accounts: [NEW_ADDRESS], chainId: 8453 }],
+        ]),
+      },
+    } as unknown as Config;
+
+    // Global wagmi active connection points to Rabby while Satellite's activeConnection is MetaMask
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 8453,
+      isConnected: true,
+      connector: rabbyConnector,
+    } as any);
+    vi.mocked(wagmiCore.signMessage).mockResolvedValue('0xsig-mm');
+
+    const disconnect = vi.fn();
+    const updateActiveConnection = vi.fn();
+
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: multiWalletConfig,
+        siwx: {
+          enabled: true,
+          isSignedIn: true,
+          address: `eip155:1:${OLD_ADDRESS}`,
+          chainId: 'eip155:1',
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: OLD_ADDRESS,
+          chainId: 1,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+          connector: metaMaskConnector,
+        },
+        disconnect,
+        updateActiveConnection,
+      },
+    );
+
+    expect(disconnect).not.toHaveBeenCalled();
+    expect(updateActiveConnection).toHaveBeenCalledTimes(1);
+    const patch = updateActiveConnection.mock.calls[0][0];
+    expect(patch.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+    expect(patch.connector).toBe(metaMaskConnector);
+
+    await patch.signMessage('auth challenge');
+    expect(wagmiCore.signMessage).toHaveBeenCalledWith(multiWalletConfig, {
+      message: 'auth challenge',
+      connector: metaMaskConnector,
+    });
+  });
+
+  it('skips startup signMessage sync when wagmi only has a different EVM connector connected', () => {
+    const metaMaskConnector = { name: 'MetaMask', uid: 'mm-uid' } as any;
+    const rabbyConnector = { name: 'Rabby Wallet', uid: 'rabby-uid' } as any;
+
+    const rabbyOnlyConfig = {
+      state: {
+        current: rabbyConnector.uid,
+        connections: new Map([
+          [rabbyConnector.uid, { connector: rabbyConnector, accounts: [NEW_ADDRESS], chainId: 8453 }],
+        ]),
+      },
+    } as unknown as Config;
+
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 8453,
+      isConnected: true,
+      connector: rabbyConnector,
+    } as any);
+
+    const disconnect = vi.fn();
+    const updateActiveConnection = vi.fn();
+
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: rabbyOnlyConfig,
+        siwx: {
+          enabled: true,
+          isSignedIn: true,
+          address: `eip155:1:${OLD_ADDRESS}`,
+          chainId: 'eip155:1',
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: OLD_ADDRESS,
+          chainId: 1,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+          connector: metaMaskConnector,
+        },
+        disconnect,
+        updateActiveConnection,
+      },
+    );
+
+    expect(disconnect).not.toHaveBeenCalled();
+    expect(updateActiveConnection).not.toHaveBeenCalled();
+  });
 });

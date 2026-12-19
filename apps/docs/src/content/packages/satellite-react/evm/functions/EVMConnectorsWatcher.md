@@ -2,7 +2,7 @@
 
 > **EVMConnectorsWatcher**(`props`): `Element` \| `null`
 
-Defined in: [satellite-react/src/evm/EVMConnectorsWatcher.tsx:225](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-react/src/evm/EVMConnectorsWatcher.tsx#L225)
+Defined in: satellite-react/src/evm/EVMConnectorsWatcher.tsx:225
 
 Headless component that keeps the Satellite Connect store in sync with wagmi. Render it once inside
 `SatelliteConnectProvider`, next to an EVM adapter created with the same `wagmiConfig`.

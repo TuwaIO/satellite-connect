@@ -20,6 +20,25 @@ import { Chain, mainnet } from 'viem/chains';
 import { ConnectorEVM, EVMConnection } from '../types';
 import { checkIsWalletAddressContract } from '../utils/checkIsWalletAddressContract';
 
+function isSwitchNetworkRejection(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current !== null && current !== undefined && !seen.has(current)) {
+    seen.add(current);
+    if (typeof current === 'object') {
+      const candidate = current as { code?: unknown; name?: unknown; message?: unknown; cause?: unknown };
+      if (candidate.code === 4001 || candidate.name === 'UserRejectedRequestError') return true;
+      if (typeof candidate.message === 'string' && /user rejected|rejected the request/i.test(candidate.message)) {
+        return true;
+      }
+      current = candidate.cause;
+      continue;
+    }
+    break;
+  }
+  return false;
+}
+
 /** Options of {@link satelliteEVMAdapter}: the lookups to third parties it may make, each off by default. */
 export interface SatelliteEVMAdapterOptions {
   /**
@@ -122,13 +141,37 @@ export function satelliteEVMAdapter(
 
   // The current wagmi connection of `connector` as a Satellite connection
   const currentConnection = (connectorType: ConnectorType, connector: ConnectorEVM): EVMConnection => {
+    // Prefer this connector's own entry in config.state.connections over global getConnection(config)
+    // so a concurrent wallet switch cannot mix another connector's address or chainId into this record.
+    const ownConnection = connector.uid ? config.state?.connections?.get(connector.uid) : undefined;
+    if (ownConnection) {
+      const rpcURL =
+        chains.find(({ id }) => id === ownConnection.chainId)?.rpcUrls?.default?.http?.[0] ??
+        getChains(config)?.find(({ id }) => id === ownConnection.chainId)?.rpcUrls?.default?.http?.[0] ??
+        mainnet.rpcUrls.default.http[0];
+      return {
+        connectorType,
+        address: ownConnection.accounts[0] ?? zeroAddress,
+        chainId: ownConnection.chainId ?? mainnet.id,
+        rpcURL,
+        isConnected: true,
+        isContractAddress: false,
+        icon: connector?.icon?.trim(),
+        connector,
+        // Of this connector, not wagmi's current one: another wallet that answers while this one is asked to sign changes that
+        signMessage: (message: string) => signMessage(config, { message, connector }),
+      };
+    }
+
     const account = getConnection(config);
+    const matchesConnector = !account?.connector?.uid || !connector.uid || account.connector.uid === connector.uid;
     return {
       connectorType,
-      address: account.address ?? zeroAddress,
-      chainId: account.chainId ?? mainnet.id,
-      rpcURL: account.chain?.rpcUrls.default.http[0] ?? mainnet.rpcUrls.default.http[0],
-      isConnected: account.isConnected,
+      address: (matchesConnector ? account?.address : undefined) ?? zeroAddress,
+      chainId: (matchesConnector ? account?.chainId : undefined) ?? mainnet.id,
+      rpcURL:
+        (matchesConnector ? account?.chain?.rpcUrls.default.http[0] : undefined) ?? mainnet.rpcUrls.default.http[0],
+      isConnected: matchesConnector ? Boolean(account?.isConnected) : false,
       isContractAddress: false,
       icon: connector?.icon?.trim(),
       connector,
@@ -145,7 +188,8 @@ export function satelliteEVMAdapter(
     chainId: number | string,
   ) => {
     if (config.state.current !== connector.uid) await switchConnection(config, { connector });
-    if (Number(chainId) && getConnection(config).chainId !== Number(chainId)) {
+    const ownChainId = config.state?.connections?.get(connector.uid)?.chainId ?? getConnection(config).chainId;
+    if (Number(chainId) && ownChainId !== Number(chainId)) {
       await switchChain(config, { chainId: Number(chainId), connector }).catch(() => undefined);
     }
     ownConnectorUids.add(connector.uid);
@@ -267,8 +311,65 @@ export function satelliteEVMAdapter(
     /**
      * Switches the connected connector to specified network
      * @param chainId - Target chain ID to switch to
+     * @param currentChainId - Current chain ID of the target connection, if known
+     * @param updateActiveWallet - Optional store patch callback
+     * @param connectorType - Specific EVM connector to switch instead of wagmi's global active connector
      */
-    checkAndSwitchNetwork: async (chainId) => await checkAndSwitchChain(Number(chainId), config),
+    checkAndSwitchNetwork: async (chainId, currentChainId, updateActiveWallet, connectorType) => {
+      const targetChainId = Number(chainId);
+      if (!connectorType) {
+        await checkAndSwitchChain(targetChainId, config);
+        return;
+      }
+
+      const connector = findConnector(connectorType);
+      if (!connector) {
+        throw new Error(`Cannot find connector with type: ${connectorType}`);
+      }
+
+      // Resolve the target connector's own chain rather than wagmi's global active connection
+      // so multi-wallet network switches always act on the requested connector.
+      const ownConnection = connector.uid ? config.state?.connections?.get(connector.uid) : undefined;
+      const globalConnection = getConnection(config);
+      const globalMatchesConnector =
+        Boolean(globalConnection?.connector) &&
+        (connector.uid && globalConnection.connector?.uid
+          ? globalConnection.connector.uid === connector.uid
+          : globalConnection.connector === connector ||
+            (Boolean(globalConnection.connector?.name) &&
+              connectorTypeOf(globalConnection.connector as ConnectorEVM) === connectorType));
+      const activeChainId =
+        ownConnection?.chainId ??
+        (globalMatchesConnector ? globalConnection.chainId : undefined) ??
+        (currentChainId !== undefined ? Number(currentChainId) : undefined);
+
+      if (activeChainId === targetChainId) {
+        return;
+      }
+
+      try {
+        const switched = await switchChain(config, { chainId: targetChainId, connector });
+        if (updateActiveWallet) {
+          const resolvedChainId = switched?.id ?? targetChainId;
+          const resolvedChain =
+            switched ??
+            chains.find(({ id }) => id === resolvedChainId) ??
+            getChains(config)?.find(({ id }) => id === resolvedChainId);
+          const rpcURL = resolvedChain?.rpcUrls?.default?.http?.[0];
+          updateActiveWallet({
+            connectorType,
+            chainId: resolvedChainId,
+            ...(rpcURL ? { rpcURL } : {}),
+          });
+        }
+      } catch (error) {
+        if (isSwitchNetworkRejection(error)) {
+          throw new Error('User rejected the request to switch network.', { cause: error });
+        }
+        console.error('Failed to switch network:', error);
+        throw new Error('An error occurred while switching the network.', { cause: error });
+      }
+    },
 
     getBalance: async (address, chainId) => {
       const balance = await getBalance(config, { address: address as Address, chainId: Number(chainId) });

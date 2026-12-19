@@ -199,18 +199,29 @@ export function satelliteSolanaAdapter({
 
     watchConnectors: (onChange) => watchAvailableSolanaConnectors(onChange),
 
-    async checkAndSwitchNetwork(chainId, currentChainId, updateActiveWallet) {
+    async checkAndSwitchNetwork(chainId, currentChainId, updateActiveWallet, connectorType) {
       const cluster = getCluster({ cluster: chainId as string });
       // `solana:devnet` and the genesis-hash chain ID of devnet name the cluster the connection is already on
       const currentCluster = currentChainId === undefined ? undefined : getCluster({ cluster: String(currentChainId) });
-      if (currentCluster !== cluster && updateActiveWallet) {
-        updateActiveWallet({
-          chainId: cluster,
-          rpcURL: getRpcUrlForCluster({
-            cluster: cluster as SolanaClusterMoniker,
-            rpcUrls,
-          }),
+      if (currentCluster !== cluster) {
+        const rpcURL = getRpcUrlForCluster({
+          cluster: cluster as SolanaClusterMoniker,
+          rpcUrls,
         });
+        // Keep the adapter's in-memory connection record in sync when the target connectorType is known
+        const ownConn = connectorType ? ownConnections.get(connectorType) : undefined;
+        if (connectorType && ownConn) {
+          ownConnections.set(connectorType, { ...ownConn, chainId: cluster, rpcURL });
+        }
+        if (updateActiveWallet) {
+          // Include connectorType when provided so updating a non-active Solana wallet
+          // never overwrites an active connection of another chain family.
+          updateActiveWallet({
+            ...(connectorType ? { connectorType } : {}),
+            chainId: cluster,
+            rpcURL,
+          });
+        }
       }
     },
 

@@ -168,6 +168,7 @@ export type SatelliteAdapter<C, W extends BaseConnector = BaseConnector> = BaseA
    * @param chainId - Target chain.
    * @param currentChainId - Chain the connection is on now.
    * @param updateActiveConnector - Merges fields into the connection in the store.
+   * @param connectorType - Optional target connector type when switching a specific connection.
    * @returns Resolves when the switch is done.
    * @throws {Error} When the wallet rejects or cannot switch.
    */
@@ -175,6 +176,7 @@ export type SatelliteAdapter<C, W extends BaseConnector = BaseConnector> = BaseA
     chainId: string | number,
     currentChainId?: string | number,
     updateActiveConnector?: (connector: Partial<Connector<W>>) => void,
+    connectorType?: ConnectorType,
   ) => Promise<void>;
 
   /**

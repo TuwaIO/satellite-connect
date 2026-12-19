@@ -135,23 +135,73 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
   // The current store state when `getState` is passed, otherwise the values passed when the watcher was created
   const readState = () => callbacks.getState?.() ?? callbacks;
 
+  // Track the last disconnected SIWX mismatch key so startup reconciliation and a subsequent
+  // wagmi event for the exact same mismatched connection do not trigger duplicate disconnects.
+  let lastSiwxDisconnectedKey: string | undefined;
+
   /**
    * Handles SIWX rejection scenarios.
    * If SIWX is enabled and the user has rejected signing, this will trigger a disconnect.
    *
    * @internal
    */
-  const handleSiwxRejection = (): void => {
+  const handleSiwxRejection = (): boolean => {
     const isRejected = siwx?.isRejected || siwx?.status === 'error';
     const isSignedIn = siwx?.isSignedIn ?? siwx?.isAuthenticated ?? false;
     const isEnabled = siwx?.enabled !== false;
 
     if (isEnabled && !isSignedIn && isRejected) {
       const { activeConnection } = readState();
-      if (activeConnection) {
+      // Only disconnect connections belonging to the EVM adapter family so an EVM watcher
+      // never tears down an active Solana wallet when SIWX is rejected.
+      if (activeConnection && getAdapterFromConnectorType(activeConnection.connectorType) === OrbitAdapter.EVM) {
         disconnect(activeConnection.connectorType);
+        return true;
       }
     }
+    return false;
+  };
+
+  /**
+   * Reconciles the live EVM account and chain against an enabled, signed-in SIWX session.
+   * Runs both on initial watcher start and on wagmi events, regardless of `connectionError`,
+   * so a stale error or missed event never leaves a mismatched session connected.
+   *
+   * @internal
+   */
+  const handleSiwxMismatch = (
+    activeConnection: EVMConnection,
+    currentConnection?: ReturnType<typeof getConnection>,
+  ): boolean => {
+    const isEnabled = siwx?.enabled !== false;
+    const isSignedIn = siwx?.isSignedIn ?? siwx?.isAuthenticated ?? false;
+    if (!isEnabled || !isSignedIn) {
+      lastSiwxDisconnectedKey = undefined;
+      return false;
+    }
+
+    const sessionAddress = siwx?.address ?? siwx?.session?.address;
+    const sessionChainId = siwx?.chainId ?? siwx?.session?.chainId;
+    const liveAddress = currentConnection?.address ?? activeConnection.address;
+    const liveChainId = currentConnection?.chainId ?? activeConnection.chainId;
+
+    // The session account is a CAIP-10 account ID or a plain address, its chain a CAIP-2 chain ID or a chain number
+    const sessionAccount = sessionAddress && (parseCaip10AccountId(sessionAddress)?.address ?? sessionAddress);
+    const addressChanged = liveAddress && sessionAccount && liveAddress.toLowerCase() !== sessionAccount.toLowerCase();
+
+    const chainIdChanged = liveChainId && sessionChainId && toEvmChainId(sessionChainId) !== liveChainId;
+
+    if (addressChanged || chainIdChanged) {
+      const mismatchKey = `${activeConnection.connectorType}|${liveAddress ?? ''}|${liveChainId ?? ''}`;
+      if (lastSiwxDisconnectedKey !== mismatchKey) {
+        lastSiwxDisconnectedKey = mismatchKey;
+        disconnect(activeConnection.connectorType);
+      }
+      return true;
+    }
+
+    lastSiwxDisconnectedKey = undefined;
+    return false;
   };
 
   /**
@@ -181,38 +231,18 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
     // Get current wagmi connection state
     const currentConnection = getConnection(wagmiConfig);
 
-    // Guard clauses: Skip processing under certain conditions
-    if (
-      (activeConnection && getAdapterFromConnectorType(activeConnection.connectorType) !== OrbitAdapter.EVM) ||
-      !currentConnection ||
-      connectionError
-    ) {
+    // Check SIWX session mismatch before the connectionError guard so an unrelated prior
+    // error cannot keep a mismatched account or chain connected.
+    if (activeConnection && handleSiwxMismatch(activeConnection, currentConnection)) {
       return;
     }
 
-    const sessionAddress = siwx?.address ?? siwx?.session?.address;
-    const sessionChainId = siwx?.chainId ?? siwx?.session?.chainId;
-    const isSignedIn = siwx?.isSignedIn ?? siwx?.isAuthenticated ?? false;
-
-    // Disconnect if address or network switched without a matching SIWX session. The session account is a CAIP-10
-    // account ID or a plain address, its chain a CAIP-2 chain ID or a chain number
-    if (isSignedIn && activeConnection) {
-      const sessionAccount = sessionAddress && (parseCaip10AccountId(sessionAddress)?.address ?? sessionAddress);
-      const addressChanged =
-        currentConnection.address &&
-        sessionAccount &&
-        currentConnection.address.toLowerCase() !== sessionAccount.toLowerCase();
-
-      const chainIdChanged =
-        currentConnection.chainId && sessionChainId && toEvmChainId(sessionChainId) !== currentConnection.chainId;
-
-      if (addressChanged || chainIdChanged) {
-        disconnect(activeConnection.connectorType);
-        return;
-      }
+    // Guard clauses: Skip syncing fields under certain conditions
+    if (!currentConnection || connectionError) {
+      return;
     }
 
-    const currentConnector = currentConnection.connector;
+    const currentConnector = currentConnection.connector ?? activeConnection?.connector;
 
     // Determine the connector type, fallback to existing if connector is unavailable
     const currentConnectorType = currentConnector
@@ -226,7 +256,11 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
       chainId: currentConnection.chainId,
       rpcURL: currentConnection?.chain?.rpcUrls.default.http[0],
       isConnected: true,
-      signMessage: (message: string) => signMessage(wagmiConfig, { message }),
+      ...(currentConnector ? { connector: currentConnector } : {}),
+      // Pin the specific connector instance so a concurrent active-connector switch in wagmi
+      // cannot redirect signing to a different wallet.
+      signMessage: (message: string) =>
+        signMessage(wagmiConfig, currentConnector ? { message, connector: currentConnector } : { message }),
     };
 
     // Update the global store with the new connector state
@@ -234,15 +268,59 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
   };
 
   // Process initial SIWX rejection state
-  handleSiwxRejection();
+  const disconnectedByRejection = handleSiwxRejection();
 
-  // Execute initial sync to ensure signMessage is present on active connection
+  // Execute initial SIWX session reconciliation and signMessage sync on active EVM connection
   const { activeConnection } = readState();
-  if (activeConnection && getAdapterFromConnectorType(activeConnection.connectorType) === OrbitAdapter.EVM) {
+  if (
+    !disconnectedByRejection &&
+    activeConnection &&
+    getAdapterFromConnectorType(activeConnection.connectorType) === OrbitAdapter.EVM
+  ) {
+    const matchesActiveConnector = (connector: { uid?: string; name?: string } | undefined): boolean => {
+      if (!connector) return false;
+      if (activeConnection.connector?.uid && connector.uid) {
+        return connector.uid === activeConnection.connector.uid;
+      }
+      if (connector.name) {
+        return getConnectorTypeFromName(OrbitAdapter.EVM, connector.name) === activeConnection.connectorType;
+      }
+      return false;
+    };
+
     const currentConnection = getConnection(wagmiConfig);
-    if (currentConnection && currentConnection.isConnected) {
+    // Match the wagmi connection against activeConnection (by uid or connectorType) so multi-wallet
+    // startup never binds a different EVM connector's signMessage or address onto activeConnection.
+    const currentMatchesActive =
+      Boolean(currentConnection) &&
+      (!currentConnection.connector || matchesActiveConnector(currentConnection.connector));
+
+    const stateConnections = wagmiConfig.state?.connections;
+    const ownEntry =
+      !currentMatchesActive && stateConnections
+        ? ((activeConnection.connector?.uid ? stateConnections.get(activeConnection.connector.uid) : undefined) ??
+          [...stateConnections.values()].find((entry) => matchesActiveConnector(entry.connector)))
+        : undefined;
+
+    const matchedConnection = currentMatchesActive
+      ? currentConnection
+      : ownEntry
+        ? ({
+            address: ownEntry.accounts?.[0],
+            chainId: ownEntry.chainId,
+            connector: ownEntry.connector,
+            isConnected: true,
+          } as ReturnType<typeof getConnection>)
+        : undefined;
+
+    if (!handleSiwxMismatch(activeConnection, matchedConnection) && matchedConnection?.isConnected) {
+      const pinnedConnector = matchedConnection.connector ?? activeConnection.connector;
       updateActiveConnection({
-        signMessage: (message: string) => signMessage(wagmiConfig, { message }),
+        connectorType: activeConnection.connectorType,
+        ...(pinnedConnector ? { connector: pinnedConnector } : {}),
+        // Pin the specific connector instance so signing stays bound to this wallet.
+        signMessage: (message: string) =>
+          signMessage(wagmiConfig, pinnedConnector ? { message, connector: pinnedConnector } : { message }),
       });
     }
   }

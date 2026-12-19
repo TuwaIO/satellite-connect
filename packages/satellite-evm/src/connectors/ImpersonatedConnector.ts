@@ -7,13 +7,13 @@ import {
   fromHex,
   getAddress,
   type Hex,
+  isAddress,
   numberToHex,
   RpcRequestError,
   SwitchChainError,
   type TransportConfig,
   UserRejectedRequestError,
   type WalletRpcSchema,
-  zeroAddress,
 } from 'viem';
 import { rpc } from 'viem/utils';
 
@@ -65,8 +65,8 @@ impersonated.type = 'impersonated' as const;
  * and returns it for `eth_accounts` and `eth_requestAccounts` (no account when the key is empty). `eth_chainId` and
  * `wallet_switchEthereumChain` are answered locally (only chains of the wagmi config can be selected). `personal_sign`
  * is sent as `eth_sign`, and every other request (for example `eth_sendTransaction`) is sent as is to the first
- * default RPC URL of the chain wagmi asks for (the first chain of the wagmi config by default). Public RPC nodes reject
- * signing requests; use a local node that impersonates the address.
+ * default RPC URL of the chain wagmi asks for (the currently connected chain, or the first chain of the wagmi config
+ * before a switch). Public RPC nodes reject signing requests; use a local node that impersonates the address.
  *
  * @param parameters - Connector options. `features` simulate wallet errors.
  * @returns A wagmi connector factory with the id `impersonated` and the name `Impersonated Connector`.
@@ -219,10 +219,13 @@ export function impersonated(parameters: ImpersonatedParameters): CreateConnecto
      * @returns Custom provider instance
      */
     async getProvider({ chainId }: { chainId?: number } = {}) {
-      accountAddress = impersonatedHelpers?.getImpersonated()
-        ? [(impersonatedHelpers.getImpersonated() as Address) || zeroAddress]
-        : undefined;
-      const chain = config.chains.find((x) => x.id === chainId) ?? config.chains[0];
+      const storedAddress = impersonatedHelpers?.getImpersonated()?.trim();
+      accountAddress =
+        storedAddress && isAddress(storedAddress, { strict: false }) ? [storedAddress as Address] : undefined;
+      // Default to the currently connected chain when no explicit chainId is requested so
+      // RPC calls after switchChain() hit the active chain instead of always falling back to chains[0].
+      const targetChainId = chainId ?? connectedChainId;
+      const chain = config.chains.find((x) => x.id === targetChainId) ?? config.chains[0];
       const url = chain.rpcUrls.default.http[0]!;
 
       const request: EIP1193RequestFn = async ({ method, params }) => {

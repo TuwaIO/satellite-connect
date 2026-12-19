@@ -2,7 +2,7 @@
 
 > **SolanaMessageFormat** = `SharedSolanaMessageFormat`
 
-Defined in: [satellite-solana/src/utils/signerUtils.ts:25](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/utils/signerUtils.ts#L25)
+Defined in: satellite-solana/src/utils/signerUtils.ts:25
 
 How [createSolanaMessageSigner](/packages/satellite-solana/functions/createSolanaMessageSigner.md) has the wallet sign:
 

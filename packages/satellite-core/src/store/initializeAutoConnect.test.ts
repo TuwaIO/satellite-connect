@@ -141,6 +141,33 @@ describe('initializeAutoConnect', () => {
     );
   });
 
+  it('ignores and clears corrupted lastConnectedConnector payloads from storage without throwing', async () => {
+    const corruptedPayloads = [
+      JSON.stringify({ connectorType: 123, chainId: 1 }),
+      JSON.stringify({ connectorType: 'no-colon', chainId: 1 }),
+      JSON.stringify({ connectorType: ':', chainId: 1 }),
+      JSON.stringify({ connectorType: 'evm:', chainId: 1 }),
+      JSON.stringify({ connectorType: ':metamask', chainId: 1 }),
+      JSON.stringify({ connectorType: ' : ', chainId: 1 }),
+      JSON.stringify({ connectorType: 'evm: ', chainId: 1 }),
+      JSON.stringify({ connectorType: 'evm:metamask' }),
+      JSON.stringify({ connectorType: 'evm:metamask', chainId: {} }),
+      JSON.stringify({ connectorType: 'evm:metamask', chainId: 1, address: 42 }),
+      JSON.stringify(['evm:metamask']),
+      JSON.stringify('evm:metamask'),
+    ];
+
+    for (const payload of corruptedPayloads) {
+      window.localStorage.setItem(lastConnectedConnectorHelpers.STORAGE_KEY, payload);
+      const store = createSatelliteConnectStore({ adapter: evmAdapter });
+
+      await expect(store.getState().initializeAutoConnect(true)).resolves.toBeUndefined();
+      expect(evmAdapter.connect).not.toHaveBeenCalled();
+      expect(store.getState().isAutoConnectFinished).toBe(true);
+      expect(window.localStorage.getItem(lastConnectedConnectorHelpers.STORAGE_KEY)).toBeNull();
+    }
+  });
+
   it('reports when auto-connect has finished', async () => {
     lastConnectedConnectorHelpers.setLastConnectedConnector({
       connectorType: evmConnectorType('MetaMask'),
@@ -544,13 +571,58 @@ describe('initializeAutoConnect without a blind disconnect', () => {
     expect(adapter.connect).not.toHaveBeenCalled();
   });
 
-  it('removes the impersonated address on start-up, also with autoConnect false', async () => {
+  it('removes both EVM and Solana impersonated addresses on start-up, also with autoConnect false', async () => {
     impersonatedHelpers.setImpersonated('0x0000000000000000000000000000000000000001');
+    window.localStorage.setItem(
+      'satellite-connect:impersonatedSolanaAddress',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    );
     const store = createSatelliteConnectStore({ adapter: createAdapter(OrbitAdapter.EVM, ['MetaMask']) });
 
     await store.getState().initializeAutoConnect(false);
 
     expect(impersonatedHelpers.getImpersonated()).toBeFalsy();
+    expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
+  });
+
+  it('skips auto-reconnect for the Solana impersonated connector', async () => {
+    const solanaAdapter = createAdapter(OrbitAdapter.SOLANA, ['Impersonated Connector', 'Phantom']);
+    lastConnectedConnectorHelpers.setLastConnectedConnector({
+      connectorType: `${OrbitAdapter.SOLANA}:impersonatedwallet`,
+      chainId: 'mainnet',
+    });
+    window.localStorage.setItem(
+      'satellite-connect:impersonatedSolanaAddress',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    );
+    const store = createSatelliteConnectStore({ adapter: solanaAdapter });
+
+    await store.getState().initializeAutoConnect(true);
+
+    expect(solanaAdapter.reconnect).not.toHaveBeenCalled();
+    expect(solanaAdapter.connect).not.toHaveBeenCalled();
+    expect(store.getState().activeConnection).toBeUndefined();
+    expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
+  });
+
+  it('removes Solana impersonated address on disconnectAll and on disconnecting the last connection', async () => {
+    const solanaAdapter = createAdapter(OrbitAdapter.SOLANA, ['Impersonated Connector']);
+    const store = createSatelliteConnectStore({ adapter: solanaAdapter });
+
+    window.localStorage.setItem(
+      'satellite-connect:impersonatedSolanaAddress',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    );
+    await store.getState().connect({ connectorType: `${OrbitAdapter.SOLANA}:impersonatedwallet`, chainId: 'devnet' });
+    await store.getState().disconnect(`${OrbitAdapter.SOLANA}:impersonatedwallet`);
+    expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
+
+    window.localStorage.setItem(
+      'satellite-connect:impersonatedSolanaAddress',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    );
+    await store.getState().disconnectAll();
+    expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
   });
 
   it('keeps a live Safe connection inside Safe{Wallet} instead of connecting it again', async () => {
@@ -633,5 +705,41 @@ describe('disconnectAll', () => {
     expect(adapter.disconnect).toHaveBeenLastCalledWith();
     expect(store.getState().connections).toEqual({});
     expect(store.getState().activeConnection).toBeUndefined();
+  });
+
+  it('catches storage SecurityError in clearImpersonatedAddresses during initializeAutoConnect and disconnectAll', async () => {
+    const removeSpy = vi.spyOn(impersonatedHelpers, 'removeImpersonated').mockImplementation(() => {
+      throw new DOMException('Access denied', 'SecurityError');
+    });
+    const baseStorage = createMemoryStorage();
+    const removeItem = vi.fn(() => {
+      throw new DOMException('Access denied', 'SecurityError');
+    });
+    vi.stubGlobal('window', {
+      localStorage: {
+        ...baseStorage,
+        removeItem,
+      },
+      sessionStorage: createMemoryStorage(),
+    });
+
+    const adapter: SatelliteAdapter<{ name: string }, BaseConnector> = {
+      key: OrbitAdapter.EVM,
+      getConnectors: () => ({ adapter: OrbitAdapter.EVM, connectors: [{ name: 'MetaMask' }] }),
+      connect: vi.fn(),
+      disconnect: vi.fn().mockResolvedValue(undefined),
+      checkAndSwitchNetwork: vi.fn().mockResolvedValue(undefined),
+      getBalance: vi.fn().mockResolvedValue({ value: '1', symbol: 'ETH' }),
+      getExplorerUrl: vi.fn().mockReturnValue(undefined),
+    };
+    const store = createSatelliteConnectStore({ adapter });
+
+    try {
+      await expect(store.getState().initializeAutoConnect(false)).resolves.toBeUndefined();
+      expect(store.getState().isAutoConnectFinished).toBe(true);
+      await expect(store.getState().disconnectAll()).resolves.toBeUndefined();
+    } finally {
+      removeSpy.mockRestore();
+    }
   });
 });

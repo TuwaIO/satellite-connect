@@ -376,4 +376,33 @@ describe('satelliteSolanaAdapter', () => {
     expect(onChange).toHaveBeenCalledWith();
     expect(stop).not.toHaveBeenCalled();
   });
+
+  it('scopes checkAndSwitchNetwork updateActiveWallet payload with connectorType when provided', async () => {
+    vi.mocked(orbitSolana.getAvailableSolanaConnectors).mockReturnValue([mockPhantomWallet]);
+    vi.mocked(connectionUtils.connect).mockResolvedValue({
+      uiWallet: mockPhantomWallet,
+      accounts: [{ address: 'PhantomSolanaAddress111111111111111111111' } as any],
+    });
+    vi.mocked(orbitSolana.getRpcUrlForCluster).mockReturnValue('https://api.devnet.solana.com');
+
+    const adapter = satelliteSolanaAdapter(mockRpcUrls);
+    const phantomType = `${OrbitAdapter.SOLANA}:phantom` as ConnectorType;
+    await adapter.connect({ connectorType: phantomType, chainId: 'mainnet' });
+
+    const updateActiveWallet = vi.fn();
+    await adapter.checkAndSwitchNetwork('solana:devnet', 'mainnet', updateActiveWallet, phantomType);
+
+    expect(updateActiveWallet).toHaveBeenCalledWith({
+      connectorType: phantomType,
+      chainId: 'devnet',
+      rpcURL: 'https://api.devnet.solana.com',
+    });
+
+    const live = await adapter.getLiveConnections?.();
+    expect(live?.[0]).toMatchObject({
+      connectorType: phantomType,
+      chainId: 'devnet',
+      rpcURL: 'https://api.devnet.solana.com',
+    });
+  });
 });

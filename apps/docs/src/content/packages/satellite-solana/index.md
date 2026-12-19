@@ -75,6 +75,11 @@ Every export, with signatures and types generated from the source, is documented
 
 Licensed under the **Apache-2.0 License**. See the [LICENSE](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/LICENSE) file for details.
 
+## Classes
+
+- [ImpersonatedSolanaReadOnlyError](/packages/satellite-solana/classes/ImpersonatedSolanaReadOnlyError.md)
+- [ImpersonatedSolanaWallet](/packages/satellite-solana/classes/ImpersonatedSolanaWallet.md)
+
 ## Interfaces
 
 - [SatelliteSolanaAdapterOptions](/packages/satellite-solana/interfaces/SatelliteSolanaAdapterOptions.md)
@@ -86,8 +91,20 @@ Licensed under the **Apache-2.0 License**. See the [LICENSE](https://github.com/
 ## Type Aliases
 
 - [ConnectorSolana](/packages/satellite-solana/type-aliases/ConnectorSolana.md)
+- [ImpersonatedSolanaSignAndSendTransactionFeature](/packages/satellite-solana/type-aliases/ImpersonatedSolanaSignAndSendTransactionFeature.md)
+- [ImpersonatedSolanaSignMessageFeature](/packages/satellite-solana/type-aliases/ImpersonatedSolanaSignMessageFeature.md)
+- [ImpersonatedSolanaSignTransactionFeature](/packages/satellite-solana/type-aliases/ImpersonatedSolanaSignTransactionFeature.md)
+- [ImpersonatedSolanaWalletFeatures](/packages/satellite-solana/type-aliases/ImpersonatedSolanaWalletFeatures.md)
+- [ImpersonatedSolanaWalletParameters](/packages/satellite-solana/type-aliases/ImpersonatedSolanaWalletParameters.md)
 - [SolanaMessageFormat](/packages/satellite-solana/type-aliases/SolanaMessageFormat.md)
 - [SolanaSignerTarget](/packages/satellite-solana/type-aliases/SolanaSignerTarget.md)
+
+## Variables
+
+- [IMPERSONATED\_SOLANA\_ADDRESS\_STORAGE\_KEY](/packages/satellite-solana/variables/IMPERSONATED_SOLANA_ADDRESS_STORAGE_KEY.md)
+- [IMPERSONATED\_SOLANA\_WALLET\_CHAINS](/packages/satellite-solana/variables/IMPERSONATED_SOLANA_WALLET_CHAINS.md)
+- [IMPERSONATED\_SOLANA\_WALLET\_ICON](/packages/satellite-solana/variables/IMPERSONATED_SOLANA_WALLET_ICON.md)
+- [IMPERSONATED\_SOLANA\_WALLET\_NAME](/packages/satellite-solana/variables/IMPERSONATED_SOLANA_WALLET_NAME.md)
 
 ## Functions
 
@@ -95,5 +112,7 @@ Licensed under the **Apache-2.0 License**. See the [LICENSE](https://github.com/
 - [createSolanaConnectionsWatcher](/packages/satellite-solana/functions/createSolanaConnectionsWatcher.md)
 - [createSolanaMessageSigner](/packages/satellite-solana/functions/createSolanaMessageSigner.md)
 - [disconnect](/packages/satellite-solana/functions/disconnect.md)
+- [impersonatedSolanaWallet](/packages/satellite-solana/functions/impersonatedSolanaWallet.md)
+- [registerImpersonatedSolanaWallet](/packages/satellite-solana/functions/registerImpersonatedSolanaWallet.md)
 - [satelliteSolanaAdapter](/packages/satellite-solana/functions/satelliteSolanaAdapter.md)
 - [unwrapUiWalletHandles](/packages/satellite-solana/functions/unwrapUiWalletHandles.md)

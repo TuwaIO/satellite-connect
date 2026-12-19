@@ -252,4 +252,105 @@ describe('createSolanaConnectionsWatcher', () => {
     // The wallet of the active connection has no accounts left
     expect(disconnect).toHaveBeenCalledWith(`${OrbitAdapter.SOLANA}:phantom`);
   });
+
+  it('does not disconnect a non-Solana active connection on SIWX rejection', () => {
+    const disconnect = vi.fn();
+
+    createSolanaConnectionsWatcher(
+      {
+        wallets: [],
+        siwx: {
+          enabled: true,
+          isSignedIn: false,
+          isRejected: true,
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: '0x1111111111111111111111111111111111111111',
+          chainId: 1,
+          rpcURL: 'https://eth.llamarpc.com',
+          isContractAddress: false,
+          isConnected: true,
+        },
+        disconnect,
+        updateActiveConnection: vi.fn(),
+      },
+    );
+
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it('does not disconnect on SIWX mismatch when siwx.enabled is false even if isSignedIn is true', () => {
+    const disconnect = vi.fn();
+    const mockWallet = {
+      name: 'Phantom',
+      icon: 'data:image/svg+xml;base64,...',
+      version: '1.0.0',
+      chains: ['solana:mainnet'],
+      features: ['standard:connect'],
+      accounts: [
+        {
+          address: NEW_ADDRESS,
+          publicKey: new Uint8Array(32),
+          chains: ['solana:mainnet'],
+          features: ['solana:signMessage'],
+        },
+      ],
+    } as unknown as UiWallet;
+
+    createSolanaConnectionsWatcher(
+      {
+        wallets: [mockWallet],
+        siwx: {
+          enabled: false,
+          isSignedIn: true,
+          address: `${MAINNET}:${OLD_ADDRESS}`,
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.SOLANA}:phantom` as ConnectorType,
+          address: OLD_ADDRESS,
+          chainId: 'solana:mainnet',
+          rpcURL: 'https://api.mainnet-beta.solana.com',
+          isContractAddress: false,
+          isConnected: true,
+        },
+        disconnect,
+        updateActiveConnection: vi.fn(),
+      },
+    );
+
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it('disconnects the active Solana connection when its wallet disappears from wallets', () => {
+    const disconnect = vi.fn();
+    const otherWallet = {
+      name: 'Solflare',
+      accounts: [{ address: MATCHING_ADDRESS }],
+    } as unknown as UiWallet;
+
+    createSolanaConnectionsWatcher(
+      {
+        wallets: [otherWallet],
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.SOLANA}:phantom` as ConnectorType,
+          address: OLD_ADDRESS,
+          chainId: 'mainnet',
+          rpcURL: 'https://api.mainnet-beta.solana.com',
+          isContractAddress: false,
+          isConnected: true,
+        },
+        disconnect,
+        updateActiveConnection: vi.fn(),
+      },
+    );
+
+    expect(disconnect).toHaveBeenCalledExactlyOnceWith(`${OrbitAdapter.SOLANA}:phantom`);
+  });
 });

@@ -2,6 +2,7 @@ import {
   ConnectorType,
   delay,
   getAdapterFromConnectorType,
+  getBrowserStorage,
   getConnectorTypeFromName,
   getWalletFromConnectorType,
   IMPERSONATED_CONNECTOR_ID,
@@ -34,6 +35,55 @@ const immer = new Immer({ autoFreeze: false });
 // page loads), and how often it looks
 const WALLET_WAIT_MS = 1500;
 const WALLET_POLL_MS = 100;
+
+const IMPERSONATED_SOLANA_STORAGE_KEY = 'satellite-connect:impersonatedSolanaAddress';
+
+// Storage contents can be corrupted or written in an unexpected shape; validate every field
+// before passing parsed values to connector/adapter helpers that expect strings.
+const isValidLastConnectedConnector = (
+  value: unknown,
+): value is { connectorType: ConnectorType; chainId: number | string; address?: string } => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.connectorType !== 'string') return false;
+  // Require non-empty adapter and connector segments around ':' so malformed strings like ':' or 'evm:' are rejected.
+  const separatorIndex = candidate.connectorType.indexOf(':');
+  const adapterPart = separatorIndex > 0 ? candidate.connectorType.slice(0, separatorIndex).trim() : '';
+  const connectorPart = separatorIndex > 0 ? candidate.connectorType.slice(separatorIndex + 1).trim() : '';
+  if (!adapterPart || !connectorPart) return false;
+  const hasValidChainId =
+    (typeof candidate.chainId === 'number' && Number.isFinite(candidate.chainId)) ||
+    (typeof candidate.chainId === 'string' && candidate.chainId.length > 0);
+  if (!hasValidChainId) return false;
+  if (candidate.address !== undefined && typeof candidate.address !== 'string') return false;
+  return true;
+};
+
+// Clears both EVM and Solana impersonated addresses so an impersonated session never survives a reload or disconnect.
+// Each removal is isolated in try/catch so storage SecurityError never aborts initializeAutoConnect or disconnectAll.
+const clearImpersonatedAddresses = () => {
+  try {
+    impersonatedHelpers.removeImpersonated();
+  } catch {
+    // Ignore storage access failures so Solana cleanup and disconnect flows continue.
+  }
+  const helpers = impersonatedHelpers as typeof impersonatedHelpers & {
+    removeImpersonatedSolana?: () => void;
+  };
+  if (typeof helpers.removeImpersonatedSolana === 'function') {
+    try {
+      helpers.removeImpersonatedSolana();
+    } catch {
+      // Ignore storage access failures on restricted browsers.
+    }
+  } else {
+    try {
+      getBrowserStorage()?.removeItem(IMPERSONATED_SOLANA_STORAGE_KEY);
+    } catch {
+      // Ignore storage access failures on restricted browsers.
+    }
+  }
+};
 
 /**
  * Creates the Satellite Connect store: a vanilla Zustand store (`zustand/vanilla`) that holds the wallet connections
@@ -137,6 +187,10 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
     let connectRun = 0;
     let lastConnectConnectorType: ConnectorType | undefined;
 
+    // Monotonic generation incremented on every active-connection transition so stale async
+    // completions in switchConnection or disconnect never restore a disconnected or superseded wallet.
+    let activeTransitionEpoch = 0;
+
     // What a wallet must pass to count as connected. Apart from `internalParams`: a provider replaces those on
     // `updateParameters`, and this is set by another layer, such as Nova Connect
     let connectionGate: SatelliteConnectionGate<W> | undefined;
@@ -151,8 +205,21 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           address: connector.address,
           chainId: connector.chainId,
         });
-        // Update only the isContractAddress property
-        get().updateActiveConnection({ ...connector, isContractAddress });
+        // Re-check the live connection after the async RPC: drop stale results if the wallet
+        // disconnected or switched account/chain meanwhile, and patch only isContractAddress
+        // so concurrent updates to other fields are never overwritten by a stale snapshot.
+        const liveConnection = get().connections[connector.connectorType];
+        if (
+          !liveConnection ||
+          liveConnection.address !== connector.address ||
+          liveConnection.chainId !== connector.chainId
+        ) {
+          return;
+        }
+        get().updateActiveConnection({
+          connectorType: connector.connectorType,
+          isContractAddress,
+        });
       } catch (e) {
         console.warn(`[Satellite] Could not check whether ${connector.address} is a contract:`, e);
       }
@@ -259,6 +326,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
         }
 
         // 2. Set initial connector state
+        activeTransitionEpoch += 1;
         set((state) => {
           return {
             activeConnection: connector,
@@ -388,7 +456,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
       if (isSuperseded()) return;
       set({ connectionError: undefined, switchNetworkError: undefined });
       // An impersonated session does not survive a reload
-      impersonatedHelpers.removeImpersonated();
+      clearImpersonatedAddresses();
 
       // Cleanup old recently connected connectors (older than 7 days)
       const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -408,12 +476,22 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
       // A store that does not restore a wallet leaves every wallet as it is
       if (!autoConnect) return;
 
-      const lastConnectedConnector = lastConnectedConnectorHelpers.getLastConnectedConnector();
+      const rawLastConnected: unknown = lastConnectedConnectorHelpers.getLastConnectedConnector();
+      const lastConnectedConnector = isValidLastConnectedConnector(rawLastConnected) ? rawLastConnected : undefined;
+      // Clear corrupted storage entries that parse as valid JSON but fail the expected schema.
+      if (rawLastConnected !== undefined && !lastConnectedConnector) {
+        lastConnectedConnectorHelpers.removeLastConnectedConnector();
+      }
       const isRestorable =
         !!lastConnectedConnector &&
-        ![IMPERSONATED_CONNECTOR_ID, 'walletconnect', 'coinbase', 'coinbasewallet', 'bitgetwallet'].includes(
-          getWalletFromConnectorType(lastConnectedConnector.connectorType) ?? '',
-        ) &&
+        ![
+          IMPERSONATED_CONNECTOR_ID,
+          'impersonated',
+          'walletconnect',
+          'coinbase',
+          'coinbasewallet',
+          'bitgetwallet',
+        ].includes(getWalletFromConnectorType(lastConnectedConnector.connectorType) ?? '') &&
         // The same origin can hold a wallet of a chain family this app does not use (saved by another app)
         !!findAdapter(getAdapterFromConnectorType(lastConnectedConnector.connectorType));
 
@@ -613,16 +691,17 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
         try {
           if (connectorType) {
             // Disconnect specific connector
-            const currentState = get();
-            const connectorToDisconnect = currentState.connections[connectorType as ConnectorType];
+            const connectorToDisconnect = get().connections[connectorType as ConnectorType];
 
             if (!connectorToDisconnect) {
               console.warn(`No connection found for connector type: ${connectorType}`);
               return;
             }
 
-            // 1. Disconnect at adapter level
-            const foundAdapter = get().getAdapter(getAdapterFromConnectorType(connectorToDisconnect.connectorType));
+            const epoch = ++activeTransitionEpoch;
+
+            // 1. Disconnect at adapter level (use strict findAdapter so we never fall back to another chain family)
+            const foundAdapter = findAdapter(getAdapterFromConnectorType(connectorToDisconnect.connectorType));
             if (foundAdapter) {
               try {
                 await foundAdapter.disconnect(connectorToDisconnect);
@@ -632,51 +711,71 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
               }
             }
 
-            // 2. Determine if we need to switch to another connector
-            const wasActiveConnection = currentState.activeConnection?.connectorType === connectorType;
-            const remainingConnectors = Object.values(currentState.connections).filter(
+            // 2. Re-read live state after adapter disconnect to determine whether promotion is still valid
+            const stateAfterDisconnect = get();
+            const wasActiveConnection = stateAfterDisconnect.activeConnection?.connectorType === connectorType;
+            const remainingConnectors = Object.values(stateAfterDisconnect.connections).filter(
               (conn) => conn.connectorType !== connectorType,
             );
 
-            let newActiveConnection: typeof currentState.activeConnection = undefined;
+            let promotedConnectorType: ConnectorType | undefined;
 
             // 3. If the disconnected connector was active and there are remaining ones, switch first
-            if (wasActiveConnection && remainingConnectors.length > 0) {
+            if (epoch === activeTransitionEpoch && wasActiveConnection && remainingConnectors.length > 0) {
               const candidateConnection = remainingConnectors[0];
 
               try {
-                const newAdapter = get().getAdapter(getAdapterFromConnectorType(candidateConnection.connectorType));
-                if (newAdapter?.switchConnection) {
-                  await newAdapter.switchConnection(candidateConnection.connectorType);
+                // Only promote when the candidate's own chain-family adapter is still registered
+                const newAdapter = findAdapter(getAdapterFromConnectorType(candidateConnection.connectorType));
+                if (newAdapter) {
+                  if (newAdapter.switchConnection) {
+                    await newAdapter.switchConnection(candidateConnection.connectorType);
+                  }
+                  // The active wallet is one that has passed: this one may not have, for the session of now
+                  await connectionGate?.(candidateConnection as Connector<W>, { isRestore: false });
+                  // Only promote if this disconnect transition is still current and the candidate is still connected
+                  if (epoch === activeTransitionEpoch && get().connections[candidateConnection.connectorType]) {
+                    promotedConnectorType = candidateConnection.connectorType;
+                  }
                 }
-                // The active wallet is one that has passed: this one may not have, for the session of now
-                await connectionGate?.(candidateConnection as Connector<W>, { isRestore: false });
-                // Only set as active if switchConnection succeeded
-                newActiveConnection = candidateConnection;
               } catch (e) {
                 console.error('Failed to switch to remaining connector:', e);
                 // If switching fails, we'll leave activeConnection as undefined
-                newActiveConnection = undefined;
+                promotedConnectorType = undefined;
               }
-            } else if (!wasActiveConnection) {
-              // If the disconnected connector wasn't active, keep the current active connection
-              newActiveConnection = currentState.activeConnection;
             }
 
-            // 4. Update state atomically using produce
-            set((state) =>
-              immer.produce(state, (draft) => {
-                // Remove the disconnected connector
-                delete draft.connections[connectorType as ConnectorType];
+            // 4. Update state atomically using produce, revalidating against live state.connections
+            set((state) => {
+              // Compare against the unproxied live entry so a concurrent reconnect of the same
+              // connectorType during adapter.disconnect is never deleted or cleared from activeConnection.
+              const isSameConnection = state.connections[connectorType as ConnectorType] === connectorToDisconnect;
+              return immer.produce(state, (draft) => {
+                if (isSameConnection) {
+                  delete draft.connections[connectorType as ConnectorType];
+                }
 
-                // Set the new active connection (could be undefined, another connector, or unchanged)
-                draft.activeConnection = newActiveConnection as typeof draft.activeConnection;
+                // If another transition (e.g. disconnectAll or connect) superseded this disconnect,
+                // never overwrite activeConnection with a stale pre-await snapshot.
+                if (epoch !== activeTransitionEpoch) {
+                  if (isSameConnection && state.activeConnection === connectorToDisconnect) {
+                    draft.activeConnection = undefined;
+                  }
+                  return;
+                }
+
+                if (isSameConnection && draft.activeConnection?.connectorType === connectorType) {
+                  const livePromoted = promotedConnectorType ? draft.connections[promotedConnectorType] : undefined;
+                  draft.activeConnection = livePromoted as typeof draft.activeConnection;
+                } else if (draft.activeConnection && !draft.connections[draft.activeConnection.connectorType]) {
+                  draft.activeConnection = undefined;
+                }
 
                 // Clear errors
                 draft.connectionError = undefined;
                 draft.switchNetworkError = undefined;
-              }),
-            );
+              });
+            });
           } else {
             // Disconnect ALL connectors
             await get().disconnectAll();
@@ -686,7 +785,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           const finalState = get();
           if (Object.keys(finalState.connections).length === 0) {
             lastConnectedConnectorHelpers.removeLastConnectedConnector();
-            impersonatedHelpers.removeImpersonated();
+            clearImpersonatedAddresses();
           } else if (finalState.activeConnection) {
             // Update last connected to the current active one
             lastConnectedConnectorHelpers.setLastConnectedConnector(
@@ -712,6 +811,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
       },
 
       disconnectAll: async () => {
+        activeTransitionEpoch += 1;
         // Every connection of the store through its own adapter (the connection carries the wallet handles), then
         // whatever each adapter still holds in this page
         for (const connection of Object.values(get().connections) as Connector<W>[]) {
@@ -723,13 +823,14 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
         }
         await Promise.allSettled(adapterList().map(async (adapter) => adapter.disconnect()));
 
+        activeTransitionEpoch += 1;
         set({
           activeConnection: undefined,
           connections: {},
           connectionError: undefined,
           switchNetworkError: undefined,
         });
-        impersonatedHelpers.removeImpersonated();
+        clearImpersonatedAddresses();
       },
 
       /**
@@ -749,79 +850,52 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
        * @param connector - Partial connector object with properties to update
        */
       updateActiveConnection: (connector: Partial<Connector<W>>) => {
-        const activeConnection = get().activeConnection;
+        const { activeConnection, connections } = get();
         // Determine which connector to update. If connectorType is provided, use it. Otherwise use activeConnection.
         const targetConnectorType = connector.connectorType ?? activeConnection?.connectorType;
 
-        if (targetConnectorType) {
-          // If chainId is updated, update storage
-          if (connector.chainId && targetConnectorType === activeConnection?.connectorType) {
-            // Update lastConnectedConnector storage if chainId changes and it's the active connector
-            lastConnectedConnectorHelpers.setLastConnectedConnector(
-              {
-                connectorType: targetConnectorType,
-                chainId: connector.chainId,
-                address: connector.address ?? activeConnection?.address,
-              },
-              memory(),
-            );
-          }
-
-          // Use produce for immutable state update
-          set((state) =>
-            immer.produce(state, (draft) => {
-              const existingConnection = draft.connections[targetConnectorType as ConnectorType];
-              if (existingConnection) {
-                // Extract data from Draft by casting to original type
-                const currentData = existingConnection as Connector<W>;
-
-                // Merge outside of draft context
-                const updatedConnection: Connector<W> = {
-                  ...currentData,
-                  ...connector,
-                } as Connector<W>;
-
-                draft.connections[targetConnectorType as ConnectorType] =
-                  updatedConnection as (typeof draft.connections)[ConnectorType];
-
-                // Also update activeConnection if it matches
-                const activeConnection = draft.activeConnection as Connector<W> | undefined;
-                if (activeConnection?.connectorType === targetConnectorType) {
-                  draft.activeConnection = updatedConnection as typeof draft.activeConnection;
-                }
-              }
-            }),
-          );
-        } else {
-          const isConnectorCanChange =
-            connector.connectorType !== undefined && connector.chainId !== undefined && connector.address !== undefined;
-
-          if (isConnectorCanChange) {
-            lastConnectedConnectorHelpers.setLastConnectedConnector(
-              {
-                connectorType: connector.connectorType!,
-                chainId: connector.chainId!,
-                address: connector.address!,
-              },
-              memory(),
-            );
-            // It's a new connector or full replacement
-            set((state) => {
-              const newConnector = connector as Connector<W>;
-              return {
-                activeConnection: newConnector,
-                connections: {
-                  ...state.connections,
-                  [newConnector.connectorType]: newConnector,
-                },
-              };
-            });
-          } else {
-            console.warn(
-              'Attempted to set activeConnection with incomplete data while activeConnection was undefined.',
-            );
-          }
+        // Only merge into an existing connection; never fabricate connections outside connect().
+        if (!targetConnectorType || !connections[targetConnectorType as ConnectorType]) {
+          return;
         }
+
+        // Update lastConnectedConnector storage if chainId changes and it's the active connector
+        if (connector.chainId && targetConnectorType === activeConnection?.connectorType) {
+          lastConnectedConnectorHelpers.setLastConnectedConnector(
+            {
+              connectorType: targetConnectorType,
+              chainId: connector.chainId,
+              address: connector.address ?? activeConnection?.address,
+            },
+            memory(),
+          );
+        }
+
+        // Use produce for immutable state update
+        set((state) =>
+          immer.produce(state, (draft) => {
+            const existingConnection = draft.connections[targetConnectorType as ConnectorType];
+            if (existingConnection) {
+              // Extract data from Draft by casting to original type
+              const currentData = existingConnection as Connector<W>;
+
+              // Merge outside of draft context
+              const updatedConnection: Connector<W> = {
+                ...currentData,
+                ...connector,
+              } as Connector<W>;
+
+              draft.connections[targetConnectorType as ConnectorType] =
+                updatedConnection as (typeof draft.connections)[ConnectorType];
+
+              // Also update activeConnection if it matches
+              const active = draft.activeConnection as Connector<W> | undefined;
+              if (active?.connectorType === targetConnectorType) {
+                draft.activeConnection = updatedConnection as typeof draft.activeConnection;
+              }
+            }
+          }),
+        );
       },
 
       /**
@@ -838,37 +912,62 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           return;
         }
 
+        // Use strict findAdapter so switching never falls back to another chain family's adapter
+        const foundAdapter = findAdapter(getAdapterFromConnectorType(connectorType));
+        if (!foundAdapter) {
+          console.warn(`No adapter found for connector type: ${connectorType}`);
+          return;
+        }
+
+        const epoch = ++activeTransitionEpoch;
+
         try {
-          const foundAdapter = get().getAdapter(getAdapterFromConnectorType(connectorType));
-          if (foundAdapter?.switchConnection) {
+          if (foundAdapter.switchConnection) {
             await foundAdapter.switchConnection(connectorType);
+          }
+
+          // Revalidate after adapter switch before prompting the gate
+          const liveBeforeGate = get().connections[connectorType as ConnectorType];
+          if (epoch !== activeTransitionEpoch || !liveBeforeGate) {
+            return;
           }
 
           // After the switch of the adapter, as the wallet that signs is its current one
           if (connectionGate) {
             try {
-              await connectionGate(targetConnector as Connector<W>, { isRestore: false });
+              await connectionGate(liveBeforeGate as Connector<W>, { isRestore: false });
             } catch (e) {
-              if (foundAdapter) await switchAdapterBackToActive(foundAdapter).catch(() => undefined);
+              if (epoch !== activeTransitionEpoch) return;
+              await switchAdapterBackToActive(foundAdapter).catch(() => undefined);
               set({ connectionError: normalizeError(e) });
               return;
             }
           }
 
-          set((state) =>
-            immer.produce(state, (draft) => {
-              draft.activeConnection = targetConnector as typeof draft.activeConnection;
-            }),
-          );
+          // Revalidate inside the atomic state update so a concurrently disconnected or
+          // superseded wallet is never written back into activeConnection or storage.
+          let activatedConnection: Connector<W> | undefined;
+          set((state) => {
+            const liveTarget = state.connections[connectorType as ConnectorType];
+            if (epoch !== activeTransitionEpoch || !liveTarget) {
+              return state;
+            }
+            activatedConnection = liveTarget as Connector<W>;
+            return immer.produce(state, (draft) => {
+              draft.activeConnection = liveTarget as typeof draft.activeConnection;
+            });
+          });
 
-          lastConnectedConnectorHelpers.setLastConnectedConnector(
-            {
-              connectorType: targetConnector.connectorType,
-              chainId: targetConnector.chainId,
-              address: targetConnector.address,
-            },
-            memory(),
-          );
+          if (activatedConnection) {
+            lastConnectedConnectorHelpers.setLastConnectedConnector(
+              {
+                connectorType: activatedConnection.connectorType,
+                chainId: activatedConnection.chainId,
+                address: activatedConnection.address,
+              },
+              memory(),
+            );
+          }
         } catch (e) {
           console.error('Failed to switch connection:', e);
         }
@@ -886,7 +985,8 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           : get().activeConnection;
 
         if (targetConnector) {
-          const foundAdapter = get().getAdapter(getAdapterFromConnectorType(targetConnector.connectorType));
+          // Use strict findAdapter so switching networks never delegates to another chain family's adapter
+          const foundAdapter = findAdapter(getAdapterFromConnectorType(targetConnector.connectorType));
 
           if (!foundAdapter) {
             set({
@@ -898,8 +998,21 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           }
 
           try {
-            // Pass the local updateActiveConnection method from 'get()' to the adapter
-            await foundAdapter.checkAndSwitchNetwork(chainId, targetConnector.chainId, get().updateActiveConnection);
+            // Scope updates to targetConnector.connectorType so switching a non-active adapter's
+            // network (e.g. Solana while EVM is active) never overwrites activeConnection.
+            const scopedUpdate = (patch: Partial<Connector<W>>) =>
+              get().updateActiveConnection({
+                ...patch,
+                connectorType: targetConnector.connectorType,
+              });
+            // Always pass targetConnector.connectorType so adapters (e.g. Solana ownConnections, EVM multi-wallet)
+            // switch and update the exact connection even when switchNetwork(chainId) uses activeConnection implicitly.
+            await foundAdapter.checkAndSwitchNetwork(
+              chainId,
+              targetConnector.chainId,
+              scopedUpdate,
+              targetConnector.connectorType,
+            );
           } catch (e) {
             set({ switchNetworkError: normalizeError(e) });
           }

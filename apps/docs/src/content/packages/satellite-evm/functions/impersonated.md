@@ -2,7 +2,7 @@
 
 > **impersonated**(`parameters`): `CreateConnectorFn`\<[`ImpersonatedProvider`](/packages/satellite-evm/type-aliases/ImpersonatedProvider.md)\>
 
-Defined in: [satellite-evm/src/connectors/ImpersonatedConnector.ts:90](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/connectors/ImpersonatedConnector.ts#L90)
+Defined in: satellite-evm/src/connectors/ImpersonatedConnector.ts:90
 
 Creates a wagmi connector that acts as a wallet for any address, for development and testing (for example against
 an Anvil or Hardhat node that impersonates accounts). Add it to the `connectors` of your wagmi config; it appears
@@ -13,8 +13,8 @@ On every provider request the connector reads the address to impersonate from `l
 and returns it for `eth_accounts` and `eth_requestAccounts` (no account when the key is empty). `eth_chainId` and
 `wallet_switchEthereumChain` are answered locally (only chains of the wagmi config can be selected). `personal_sign`
 is sent as `eth_sign`, and every other request (for example `eth_sendTransaction`) is sent as is to the first
-default RPC URL of the chain wagmi asks for (the first chain of the wagmi config by default). Public RPC nodes reject
-signing requests; use a local node that impersonates the address.
+default RPC URL of the chain wagmi asks for (the currently connected chain, or the first chain of the wagmi config
+before a switch). Public RPC nodes reject signing requests; use a local node that impersonates the address.
 
 ## Parameters
 
