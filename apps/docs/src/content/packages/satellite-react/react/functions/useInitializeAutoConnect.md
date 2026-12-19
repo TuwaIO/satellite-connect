@@ -2,7 +2,7 @@
 
 > **useInitializeAutoConnect**(`props`): `void`
 
-Defined in: [satellite-react/src/hooks/useInitializeAutoConnect.tsx:52](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-react/src/hooks/useInitializeAutoConnect.tsx#L52)
+Defined in: satellite-react/src/hooks/useInitializeAutoConnect.tsx:52
 
 Calls `initializeAutoConnect` once, in an effect after the component mounts (so only in the browser).
 [SatelliteConnectProvider](/packages/satellite-react/react/functions/SatelliteConnectProvider.md) already uses it; call it yourself only with a store you create with

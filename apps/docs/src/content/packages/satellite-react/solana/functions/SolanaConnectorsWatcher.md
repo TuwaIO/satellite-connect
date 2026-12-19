@@ -2,7 +2,7 @@
 
 > **SolanaConnectorsWatcher**(`props?`): `Element` \| `null`
 
-Defined in: [satellite-react/src/solana/SolanaConnectorsWatcher.tsx:99](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-react/src/solana/SolanaConnectorsWatcher.tsx#L99)
+Defined in: satellite-react/src/solana/SolanaConnectorsWatcher.tsx:99
 
 Headless component that keeps the Satellite Connect store in sync with the Solana wallets of the Wallet Standard.
 Render it once inside `SatelliteConnectProvider`, next to a Solana adapter.

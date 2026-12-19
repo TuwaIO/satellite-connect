@@ -145,6 +145,11 @@ describe('initializeAutoConnect', () => {
     const corruptedPayloads = [
       JSON.stringify({ connectorType: 123, chainId: 1 }),
       JSON.stringify({ connectorType: 'no-colon', chainId: 1 }),
+      JSON.stringify({ connectorType: ':', chainId: 1 }),
+      JSON.stringify({ connectorType: 'evm:', chainId: 1 }),
+      JSON.stringify({ connectorType: ':metamask', chainId: 1 }),
+      JSON.stringify({ connectorType: ' : ', chainId: 1 }),
+      JSON.stringify({ connectorType: 'evm: ', chainId: 1 }),
       JSON.stringify({ connectorType: 'evm:metamask' }),
       JSON.stringify({ connectorType: 'evm:metamask', chainId: {} }),
       JSON.stringify({ connectorType: 'evm:metamask', chainId: 1, address: 42 }),
@@ -700,5 +705,41 @@ describe('disconnectAll', () => {
     expect(adapter.disconnect).toHaveBeenLastCalledWith();
     expect(store.getState().connections).toEqual({});
     expect(store.getState().activeConnection).toBeUndefined();
+  });
+
+  it('catches storage SecurityError in clearImpersonatedAddresses during initializeAutoConnect and disconnectAll', async () => {
+    const removeSpy = vi.spyOn(impersonatedHelpers, 'removeImpersonated').mockImplementation(() => {
+      throw new DOMException('Access denied', 'SecurityError');
+    });
+    const baseStorage = createMemoryStorage();
+    const removeItem = vi.fn(() => {
+      throw new DOMException('Access denied', 'SecurityError');
+    });
+    vi.stubGlobal('window', {
+      localStorage: {
+        ...baseStorage,
+        removeItem,
+      },
+      sessionStorage: createMemoryStorage(),
+    });
+
+    const adapter: SatelliteAdapter<{ name: string }, BaseConnector> = {
+      key: OrbitAdapter.EVM,
+      getConnectors: () => ({ adapter: OrbitAdapter.EVM, connectors: [{ name: 'MetaMask' }] }),
+      connect: vi.fn(),
+      disconnect: vi.fn().mockResolvedValue(undefined),
+      checkAndSwitchNetwork: vi.fn().mockResolvedValue(undefined),
+      getBalance: vi.fn().mockResolvedValue({ value: '1', symbol: 'ETH' }),
+      getExplorerUrl: vi.fn().mockReturnValue(undefined),
+    };
+    const store = createSatelliteConnectStore({ adapter });
+
+    try {
+      await expect(store.getState().initializeAutoConnect(false)).resolves.toBeUndefined();
+      expect(store.getState().isAutoConnectFinished).toBe(true);
+      await expect(store.getState().disconnectAll()).resolves.toBeUndefined();
+    } finally {
+      removeSpy.mockRestore();
+    }
   });
 });

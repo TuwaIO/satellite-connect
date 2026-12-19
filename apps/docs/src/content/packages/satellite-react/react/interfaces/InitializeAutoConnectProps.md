@@ -1,6 +1,6 @@
 # InitializeAutoConnectProps
 
-Defined in: [satellite-react/src/hooks/useInitializeAutoConnect.tsx:6](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-react/src/hooks/useInitializeAutoConnect.tsx#L6)
+Defined in: satellite-react/src/hooks/useInitializeAutoConnect.tsx:6
 
 Parameters of [useInitializeAutoConnect](/packages/satellite-react/react/functions/useInitializeAutoConnect.md).
 
@@ -10,7 +10,7 @@ Parameters of [useInitializeAutoConnect](/packages/satellite-react/react/functio
 
 > **initializeAutoConnect**: () => `Promise`\<`void`\>
 
-Defined in: [satellite-react/src/hooks/useInitializeAutoConnect.tsx:12](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-react/src/hooks/useInitializeAutoConnect.tsx#L12)
+Defined in: satellite-react/src/hooks/useInitializeAutoConnect.tsx:12
 
 Restores the connection, for example `() => store.getState().initializeAutoConnect(true)`.
 
@@ -26,7 +26,7 @@ Resolves when done.
 
 > `optional` **onError?**: (`error`) => `void`
 
-Defined in: [satellite-react/src/hooks/useInitializeAutoConnect.tsx:19](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-react/src/hooks/useInitializeAutoConnect.tsx#L19)
+Defined in: satellite-react/src/hooks/useInitializeAutoConnect.tsx:19
 
 Called when `initializeAutoConnect` rejects; the function of the latest render is used. Defaults to
 `console.error`.

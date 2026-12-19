@@ -2,7 +2,7 @@
 
 > **SatelliteConnectProvider**(`props`): `Element`
 
-Defined in: [satellite-react/src/providers/SatelliteConnectProvider.tsx:67](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-react/src/providers/SatelliteConnectProvider.tsx#L67)
+Defined in: satellite-react/src/providers/SatelliteConnectProvider.tsx:67
 
 Creates the Satellite Connect store (`createSatelliteConnectStore` from `@tuwaio/satellite-core`) and provides it to
 its children through [SatelliteStoreContext](/packages/satellite-react/react/variables/SatelliteStoreContext.md). Read it with [useSatelliteConnectStore](/packages/satellite-react/react/functions/useSatelliteConnectStore.md).

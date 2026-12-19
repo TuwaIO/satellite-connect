@@ -1,6 +1,6 @@
 # EVMConnection
 
-Defined in: [satellite-evm/src/types.ts:11](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/types.ts#L11)
+Defined in: satellite-evm/src/types.ts:11
 
 An EVM connection in the Satellite Connect store: `BaseConnector` from `@tuwaio/satellite-core` plus the wagmi
 connector of the wallet. `chainId` is a numeric chain ID and `signMessage` signs with wagmi's `signMessage`.
@@ -15,7 +15,7 @@ connector of the wallet. `chainId` is a numeric chain ID and `signMessage` signs
 
 > **address**: `string`
 
-Defined in: [satellite-core/src/types.ts:34](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L34)
+Defined in: satellite-core/src/types.ts:34
 
 Connected account: a `0x` address for EVM, a base58 address for Solana.
 
@@ -29,7 +29,7 @@ Connected account: a `0x` address for EVM, a base58 address for Solana.
 
 > **chainId**: `string` \| `number`
 
-Defined in: [satellite-core/src/types.ts:41](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L41)
+Defined in: satellite-core/src/types.ts:41
 
 Chain the wallet is connected to: a numeric chain ID for EVM (for example `1`), a cluster moniker for Solana
 (for example `"devnet"` or `"mainnet"`). Wallet Standard calls take the Solana cluster as `solana:${chainId}`;
@@ -46,7 +46,7 @@ genesis hash, `getSolanaChainId(chainId)` from `@tuwaio/orbit-core`.
 
 > `optional` **connector?**: [`ConnectorEVM`](/packages/satellite-evm/type-aliases/ConnectorEVM.md)
 
-Defined in: [satellite-evm/src/types.ts:13](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/types.ts#L13)
+Defined in: satellite-evm/src/types.ts:13
 
 The wagmi connector of the connected wallet.
 
@@ -56,7 +56,7 @@ The wagmi connector of the connected wallet.
 
 > **connectorType**: `` `evm:${string}` `` \| `` `solana:${string}` `` \| `` `starknet:${string}` ``
 
-Defined in: [satellite-core/src/types.ts:32](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L32)
+Defined in: satellite-core/src/types.ts:32
 
 Connector identifier in the form `"<adapter>:<wallet>"`, for example `"evm:metamask"` or `"solana:phantom"`.
 
@@ -70,7 +70,7 @@ Connector identifier in the form `"<adapter>:<wallet>"`, for example `"evm:metam
 
 > `optional` **icon?**: `string`
 
-Defined in: [satellite-core/src/types.ts:52](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L52)
+Defined in: satellite-core/src/types.ts:52
 
 Wallet icon provided by the wallet, usually a `data:` URI.
 
@@ -84,7 +84,7 @@ Wallet icon provided by the wallet, usually a `data:` URI.
 
 > **isConnected**: `boolean`
 
-Defined in: [satellite-core/src/types.ts:50](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L50)
+Defined in: satellite-core/src/types.ts:50
 
 Whether the wallet reports the account as connected.
 
@@ -98,7 +98,7 @@ Whether the wallet reports the account as connected.
 
 > **isContractAddress**: `boolean`
 
-Defined in: [satellite-core/src/types.ts:48](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L48)
+Defined in: satellite-core/src/types.ts:48
 
 `true` when the account is a smart contract (for example a Safe), as reported by `checkIsContractAddress`.
 
@@ -112,7 +112,7 @@ Defined in: [satellite-core/src/types.ts:48](https://github.com/TuwaIO/satellite
 
 > **rpcURL**: `string`
 
-Defined in: [satellite-core/src/types.ts:46](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L46)
+Defined in: satellite-core/src/types.ts:46
 
 RPC URL of the connected chain, set by the adapter. EVM: the default RPC URL of the chain definition; Solana: the
 URL configured for the cluster in the adapter's `rpcUrls`.
@@ -127,7 +127,7 @@ URL configured for the cluster in the adapter's `rpcUrls`.
 
 > `optional` **signMessage?**: (`message`) => `Promise`\<`string`\>
 
-Defined in: [satellite-core/src/types.ts:60](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L60)
+Defined in: satellite-core/src/types.ts:60
 
 Signs a UTF-8 message with the connected account and resolves to the signature: a hex string for EVM
 (`personal_sign`), a base58 string for Solana (`solana:signMessage`). Rejects when the user declines.

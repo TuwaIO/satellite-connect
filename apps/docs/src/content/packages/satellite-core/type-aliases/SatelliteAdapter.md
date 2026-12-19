@@ -2,7 +2,7 @@
 
 > **SatelliteAdapter**\<`C`, `W`\> = `BaseAdapter` & `object`
 
-Defined in: [types.ts:81](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L81)
+Defined in: types.ts:81
 
 Contract of a chain adapter used by [createSatelliteConnectStore](/packages/satellite-core/functions/createSatelliteConnectStore.md). `satelliteEVMAdapter` from
 `@tuwaio/satellite-evm` and `satelliteSolanaAdapter` from `@tuwaio/satellite-solana` implement it; implement it
@@ -29,7 +29,7 @@ Chain-specific connection type returned by `connect`.
 
 ### checkAndSwitchNetwork
 
-> **checkAndSwitchNetwork**: (`chainId`, `currentChainId?`, `updateActiveConnector?`) => `Promise`\<`void`\>
+> **checkAndSwitchNetwork**: (`chainId`, `currentChainId?`, `updateActiveConnector?`, `connectorType?`) => `Promise`\<`void`\>
 
 Moves the connection to `chainId` when it is on another chain. EVM: asks the wallet to switch networks. Solana:
 there is no wallet request; the connection's `chainId` and `rpcURL` are updated through `updateActiveConnector`.
@@ -53,6 +53,12 @@ Chain the connection is on now.
 (`connector`) => `void`
 
 Merges fields into the connection in the store.
+
+##### connectorType?
+
+`ConnectorType`
+
+Optional target connector type when switching a specific connection.
 
 #### Returns
 

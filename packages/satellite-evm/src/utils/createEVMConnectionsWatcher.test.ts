@@ -528,4 +528,120 @@ describe('createEVMConnectionsWatcher', () => {
     changeHandler?.([{ accounts: [NEW_ADDRESS] }], []);
     expect(disconnect).not.toHaveBeenCalled();
   });
+
+  it('matches activeConnection against wagmiConfig.state.connections on startup instead of hijacking from another EVM wallet', async () => {
+    const metaMaskConnector = { name: 'MetaMask', uid: 'mm-uid' } as any;
+    const rabbyConnector = { name: 'Rabby Wallet', uid: 'rabby-uid' } as any;
+
+    const multiWalletConfig = {
+      state: {
+        current: rabbyConnector.uid,
+        connections: new Map([
+          [metaMaskConnector.uid, { connector: metaMaskConnector, accounts: [OLD_ADDRESS], chainId: 1 }],
+          [rabbyConnector.uid, { connector: rabbyConnector, accounts: [NEW_ADDRESS], chainId: 8453 }],
+        ]),
+      },
+    } as unknown as Config;
+
+    // Global wagmi active connection points to Rabby while Satellite's activeConnection is MetaMask
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 8453,
+      isConnected: true,
+      connector: rabbyConnector,
+    } as any);
+    vi.mocked(wagmiCore.signMessage).mockResolvedValue('0xsig-mm');
+
+    const disconnect = vi.fn();
+    const updateActiveConnection = vi.fn();
+
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: multiWalletConfig,
+        siwx: {
+          enabled: true,
+          isSignedIn: true,
+          address: `eip155:1:${OLD_ADDRESS}`,
+          chainId: 'eip155:1',
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: OLD_ADDRESS,
+          chainId: 1,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+          connector: metaMaskConnector,
+        },
+        disconnect,
+        updateActiveConnection,
+      },
+    );
+
+    expect(disconnect).not.toHaveBeenCalled();
+    expect(updateActiveConnection).toHaveBeenCalledTimes(1);
+    const patch = updateActiveConnection.mock.calls[0][0];
+    expect(patch.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+    expect(patch.connector).toBe(metaMaskConnector);
+
+    await patch.signMessage('auth challenge');
+    expect(wagmiCore.signMessage).toHaveBeenCalledWith(multiWalletConfig, {
+      message: 'auth challenge',
+      connector: metaMaskConnector,
+    });
+  });
+
+  it('skips startup signMessage sync when wagmi only has a different EVM connector connected', () => {
+    const metaMaskConnector = { name: 'MetaMask', uid: 'mm-uid' } as any;
+    const rabbyConnector = { name: 'Rabby Wallet', uid: 'rabby-uid' } as any;
+
+    const rabbyOnlyConfig = {
+      state: {
+        current: rabbyConnector.uid,
+        connections: new Map([
+          [rabbyConnector.uid, { connector: rabbyConnector, accounts: [NEW_ADDRESS], chainId: 8453 }],
+        ]),
+      },
+    } as unknown as Config;
+
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: NEW_ADDRESS,
+      chainId: 8453,
+      isConnected: true,
+      connector: rabbyConnector,
+    } as any);
+
+    const disconnect = vi.fn();
+    const updateActiveConnection = vi.fn();
+
+    createEVMConnectionsWatcher(
+      {
+        wagmiConfig: rabbyOnlyConfig,
+        siwx: {
+          enabled: true,
+          isSignedIn: true,
+          address: `eip155:1:${OLD_ADDRESS}`,
+          chainId: 'eip155:1',
+        },
+      },
+      {
+        activeConnection: {
+          connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+          address: OLD_ADDRESS,
+          chainId: 1,
+          rpcURL: 'https://rpc',
+          isContractAddress: false,
+          isConnected: true,
+          connector: metaMaskConnector,
+        },
+        disconnect,
+        updateActiveConnection,
+      },
+    );
+
+    expect(disconnect).not.toHaveBeenCalled();
+    expect(updateActiveConnection).not.toHaveBeenCalled();
+  });
 });

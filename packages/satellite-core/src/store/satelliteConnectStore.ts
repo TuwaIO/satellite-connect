@@ -45,7 +45,12 @@ const isValidLastConnectedConnector = (
 ): value is { connectorType: ConnectorType; chainId: number | string; address?: string } => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const candidate = value as Record<string, unknown>;
-  if (typeof candidate.connectorType !== 'string' || !candidate.connectorType.includes(':')) return false;
+  if (typeof candidate.connectorType !== 'string') return false;
+  // Require non-empty adapter and connector segments around ':' so malformed strings like ':' or 'evm:' are rejected.
+  const separatorIndex = candidate.connectorType.indexOf(':');
+  const adapterPart = separatorIndex > 0 ? candidate.connectorType.slice(0, separatorIndex).trim() : '';
+  const connectorPart = separatorIndex > 0 ? candidate.connectorType.slice(separatorIndex + 1).trim() : '';
+  if (!adapterPart || !connectorPart) return false;
   const hasValidChainId =
     (typeof candidate.chainId === 'number' && Number.isFinite(candidate.chainId)) ||
     (typeof candidate.chainId === 'string' && candidate.chainId.length > 0);
@@ -54,16 +59,29 @@ const isValidLastConnectedConnector = (
   return true;
 };
 
-// Clears both EVM and Solana impersonated addresses so an impersonated session never survives a reload or disconnect
+// Clears both EVM and Solana impersonated addresses so an impersonated session never survives a reload or disconnect.
+// Each removal is isolated in try/catch so storage SecurityError never aborts initializeAutoConnect or disconnectAll.
 const clearImpersonatedAddresses = () => {
-  impersonatedHelpers.removeImpersonated();
+  try {
+    impersonatedHelpers.removeImpersonated();
+  } catch {
+    // Ignore storage access failures so Solana cleanup and disconnect flows continue.
+  }
   const helpers = impersonatedHelpers as typeof impersonatedHelpers & {
     removeImpersonatedSolana?: () => void;
   };
   if (typeof helpers.removeImpersonatedSolana === 'function') {
-    helpers.removeImpersonatedSolana();
+    try {
+      helpers.removeImpersonatedSolana();
+    } catch {
+      // Ignore storage access failures on restricted browsers.
+    }
   } else {
-    getBrowserStorage()?.removeItem(IMPERSONATED_SOLANA_STORAGE_KEY);
+    try {
+      getBrowserStorage()?.removeItem(IMPERSONATED_SOLANA_STORAGE_KEY);
+    } catch {
+      // Ignore storage access failures on restricted browsers.
+    }
   }
 };
 
@@ -728,21 +746,25 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
             }
 
             // 4. Update state atomically using produce, revalidating against live state.connections
-            set((state) =>
-              immer.produce(state, (draft) => {
-                // Remove the disconnected connector
-                delete draft.connections[connectorType as ConnectorType];
+            set((state) => {
+              // Compare against the unproxied live entry so a concurrent reconnect of the same
+              // connectorType during adapter.disconnect is never deleted or cleared from activeConnection.
+              const isSameConnection = state.connections[connectorType as ConnectorType] === connectorToDisconnect;
+              return immer.produce(state, (draft) => {
+                if (isSameConnection) {
+                  delete draft.connections[connectorType as ConnectorType];
+                }
 
                 // If another transition (e.g. disconnectAll or connect) superseded this disconnect,
                 // never overwrite activeConnection with a stale pre-await snapshot.
                 if (epoch !== activeTransitionEpoch) {
-                  if (draft.activeConnection?.connectorType === connectorType) {
+                  if (isSameConnection && state.activeConnection === connectorToDisconnect) {
                     draft.activeConnection = undefined;
                   }
                   return;
                 }
 
-                if (draft.activeConnection?.connectorType === connectorType) {
+                if (isSameConnection && draft.activeConnection?.connectorType === connectorType) {
                   const livePromoted = promotedConnectorType ? draft.connections[promotedConnectorType] : undefined;
                   draft.activeConnection = livePromoted as typeof draft.activeConnection;
                 } else if (draft.activeConnection && !draft.connections[draft.activeConnection.connectorType]) {
@@ -752,8 +774,8 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
                 // Clear errors
                 draft.connectionError = undefined;
                 draft.switchNetworkError = undefined;
-              }),
-            );
+              });
+            });
           } else {
             // Disconnect ALL connectors
             await get().disconnectAll();
@@ -983,16 +1005,14 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
                 ...patch,
                 connectorType: targetConnector.connectorType,
               });
-            if (connectorType) {
-              await foundAdapter.checkAndSwitchNetwork(
-                chainId,
-                targetConnector.chainId,
-                scopedUpdate,
-                targetConnector.connectorType,
-              );
-            } else {
-              await foundAdapter.checkAndSwitchNetwork(chainId, targetConnector.chainId, scopedUpdate);
-            }
+            // Always pass targetConnector.connectorType so adapters (e.g. Solana ownConnections, EVM multi-wallet)
+            // switch and update the exact connection even when switchNetwork(chainId) uses activeConnection implicitly.
+            await foundAdapter.checkAndSwitchNetwork(
+              chainId,
+              targetConnector.chainId,
+              scopedUpdate,
+              targetConnector.connectorType,
+            );
           } catch (e) {
             set({ switchNetworkError: normalizeError(e) });
           }

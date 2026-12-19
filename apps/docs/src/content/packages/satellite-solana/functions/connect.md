@@ -2,7 +2,7 @@
 
 > **connect**(`uiWallet`, `input?`): `Promise`\<\{ `accounts`: `UiWalletAccount`[]; `uiWallet`: `UiWallet`; \}\>
 
-Defined in: [satellite-solana/src/utils/connectionUtils.ts:67](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/utils/connectionUtils.ts#L67)
+Defined in: satellite-solana/src/utils/connectionUtils.ts:67
 
 Connects a Wallet Standard wallet with its `standard:connect` feature. The wallet may show a prompt, unless
 `input.silent` is `true`: then it returns only the accounts that already authorize the app, without a prompt.

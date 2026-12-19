@@ -277,10 +277,46 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
     activeConnection &&
     getAdapterFromConnectorType(activeConnection.connectorType) === OrbitAdapter.EVM
   ) {
+    const matchesActiveConnector = (connector: { uid?: string; name?: string } | undefined): boolean => {
+      if (!connector) return false;
+      if (activeConnection.connector?.uid && connector.uid) {
+        return connector.uid === activeConnection.connector.uid;
+      }
+      if (connector.name) {
+        return getConnectorTypeFromName(OrbitAdapter.EVM, connector.name) === activeConnection.connectorType;
+      }
+      return false;
+    };
+
     const currentConnection = getConnection(wagmiConfig);
-    if (!handleSiwxMismatch(activeConnection, currentConnection) && currentConnection?.isConnected) {
-      const pinnedConnector = currentConnection.connector ?? activeConnection.connector;
+    // Match the wagmi connection against activeConnection (by uid or connectorType) so multi-wallet
+    // startup never binds a different EVM connector's signMessage or address onto activeConnection.
+    const currentMatchesActive =
+      Boolean(currentConnection) &&
+      (!currentConnection.connector || matchesActiveConnector(currentConnection.connector));
+
+    const stateConnections = wagmiConfig.state?.connections;
+    const ownEntry =
+      !currentMatchesActive && stateConnections
+        ? ((activeConnection.connector?.uid ? stateConnections.get(activeConnection.connector.uid) : undefined) ??
+          [...stateConnections.values()].find((entry) => matchesActiveConnector(entry.connector)))
+        : undefined;
+
+    const matchedConnection = currentMatchesActive
+      ? currentConnection
+      : ownEntry
+        ? ({
+            address: ownEntry.accounts?.[0],
+            chainId: ownEntry.chainId,
+            connector: ownEntry.connector,
+            isConnected: true,
+          } as ReturnType<typeof getConnection>)
+        : undefined;
+
+    if (!handleSiwxMismatch(activeConnection, matchedConnection) && matchedConnection?.isConnected) {
+      const pinnedConnector = matchedConnection.connector ?? activeConnection.connector;
       updateActiveConnection({
+        connectorType: activeConnection.connectorType,
         ...(pinnedConnector ? { connector: pinnedConnector } : {}),
         // Pin the specific connector instance so signing stays bound to this wallet.
         signMessage: (message: string) =>

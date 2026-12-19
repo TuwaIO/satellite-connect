@@ -1,0 +1,37 @@
+# ImpersonatedSolanaSignTransactionFeature
+
+> **ImpersonatedSolanaSignTransactionFeature** = `object`
+
+Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:79
+
+Wallet Standard `solana:signTransaction` feature that always refuses signing.
+
+## Properties
+
+### solana:signTransaction
+
+> `readonly` **solana:signTransaction**: `object`
+
+Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:80
+
+#### signTransaction
+
+> `readonly` **signTransaction**: (...`inputs`) => `Promise`\<`never`\>
+
+##### Parameters
+
+###### inputs
+
+...readonly `unknown`[]
+
+##### Returns
+
+`Promise`\<`never`\>
+
+#### supportedTransactionVersions
+
+> `readonly` **supportedTransactionVersions**: readonly (`"legacy"` \| `0`)[]
+
+#### version
+
+> `readonly` **version**: `"1.0.0"`
