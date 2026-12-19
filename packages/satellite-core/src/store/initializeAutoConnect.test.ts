@@ -141,6 +141,28 @@ describe('initializeAutoConnect', () => {
     );
   });
 
+  it('ignores and clears corrupted lastConnectedConnector payloads from storage without throwing', async () => {
+    const corruptedPayloads = [
+      JSON.stringify({ connectorType: 123, chainId: 1 }),
+      JSON.stringify({ connectorType: 'no-colon', chainId: 1 }),
+      JSON.stringify({ connectorType: 'evm:metamask' }),
+      JSON.stringify({ connectorType: 'evm:metamask', chainId: {} }),
+      JSON.stringify({ connectorType: 'evm:metamask', chainId: 1, address: 42 }),
+      JSON.stringify(['evm:metamask']),
+      JSON.stringify('evm:metamask'),
+    ];
+
+    for (const payload of corruptedPayloads) {
+      window.localStorage.setItem(lastConnectedConnectorHelpers.STORAGE_KEY, payload);
+      const store = createSatelliteConnectStore({ adapter: evmAdapter });
+
+      await expect(store.getState().initializeAutoConnect(true)).resolves.toBeUndefined();
+      expect(evmAdapter.connect).not.toHaveBeenCalled();
+      expect(store.getState().isAutoConnectFinished).toBe(true);
+      expect(window.localStorage.getItem(lastConnectedConnectorHelpers.STORAGE_KEY)).toBeNull();
+    }
+  });
+
   it('reports when auto-connect has finished', async () => {
     lastConnectedConnectorHelpers.setLastConnectedConnector({
       connectorType: evmConnectorType('MetaMask'),
