@@ -5,6 +5,9 @@
   "author": "Oleksandr Tkach",
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=22"
+  },
   "description": "Monorepo for Satellite Connect, the Stage 2 wallet connection layer of the TUWA ecosystem: headless, framework-agnostic wallet connection state for EVM and Solana (L3 core + L4 EVM, Solana and React packages).",
   "scripts": {
     "build": "pnpm --filter \"./packages/**\" build",
