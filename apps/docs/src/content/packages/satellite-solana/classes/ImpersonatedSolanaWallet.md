@@ -1,6 +1,6 @@
 # ImpersonatedSolanaWallet
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:173](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L173)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:178](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L178)
 
 View-only Wallet Standard wallet for impersonating any valid Solana Base58 public key.
 
@@ -23,7 +23,7 @@ Security invariants:
 
 > **new ImpersonatedSolanaWallet**(`parameters?`): `ImpersonatedSolanaWallet`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:186](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L186)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:191](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L191)
 
 #### Parameters
 
@@ -41,7 +41,7 @@ Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:186](ht
 
 > `readonly` **chains**: `IdentifierArray`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:178](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L178)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:183](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L183)
 
 Chains supported by the Wallet.
 
@@ -65,7 +65,7 @@ app if the value changes.
 
 > `readonly` **icon**: `` `data:image/svg+xml;base64,${string}` `` \| `` `data:image/webp;base64,${string}` `` \| `` `data:image/png;base64,${string}` `` \| `` `data:image/gif;base64,${string}` ``
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:177](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L177)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:182](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L182)
 
 WalletIcon \| Icon of the Wallet. This may be displayed by the app.
 
@@ -81,7 +81,7 @@ Must be read-only, static, and canonically defined by the wallet extension or ap
 
 > `readonly` **isReadOnly**: `true`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:175](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L175)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:180](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L180)
 
 ***
 
@@ -89,7 +89,7 @@ Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:175](ht
 
 > `readonly` **name**: `string`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:176](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L176)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:181](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L181)
 
 Name of the Wallet. This may be displayed by the app.
 
@@ -105,7 +105,7 @@ Must be read-only, static, descriptive, unique, and canonically defined by the w
 
 > `readonly` **version**: `"1.0.0"`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:174](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L174)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:179](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L179)
 
 WalletVersion \| Version of the Wallet Standard implemented by the Wallet.
 
@@ -123,7 +123,7 @@ Must be read-only, static, and canonically defined by the Wallet Standard.
 
 > **get** **accounts**(): readonly `WalletAccount`[]
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:229](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L229)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:234](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L234)
 
 WalletAccount \| Accounts that the app is authorized to use.
 
@@ -151,7 +151,7 @@ readonly `WalletAccount`[]
 
 > **get** **features**(): [`ImpersonatedSolanaWalletFeatures`](/packages/satellite-solana/type-aliases/ImpersonatedSolanaWalletFeatures.md)
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:233](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L233)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:238](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L238)
 
 Features supported by the Wallet.
 
@@ -197,7 +197,7 @@ app if the value changes.
 
 > **setAddress**(`address`): `void`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:241](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L241)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:246](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L246)
 
 Updates or clears the fallback in-memory Solana address used when `localStorage` has no
 impersonated Solana address set.

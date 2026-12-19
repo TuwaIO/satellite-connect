@@ -9,6 +9,7 @@ import type { SolanaConnection } from '../types';
 import {
   IMPERSONATED_SOLANA_ADDRESS_STORAGE_KEY,
   IMPERSONATED_SOLANA_WALLET_CHAINS,
+  IMPERSONATED_SOLANA_WALLET_ICON,
   IMPERSONATED_SOLANA_WALLET_NAME,
   ImpersonatedSolanaReadOnlyError,
   ImpersonatedSolanaWallet,
@@ -76,6 +77,32 @@ describe('ImpersonatedSolanaWallet', () => {
     const featuresRecord = wallet.features as Record<string, unknown>;
     expect(featuresRecord['solana:signIn']).toBeUndefined();
     expect(featuresRecord['solana:signOffchainMessage']).toBeUndefined();
+  });
+
+  it('uses the canonical 16x16 TUWA orange pixel mask SVG with fixed colors as the default icon', async () => {
+    const prefix = 'data:image/svg+xml;base64,';
+    expect(IMPERSONATED_SOLANA_WALLET_ICON.startsWith(prefix)).toBe(true);
+
+    const decodedSvg = Buffer.from(IMPERSONATED_SOLANA_WALLET_ICON.slice(prefix.length), 'base64').toString('utf8');
+    const canonicalSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect width="16" height="16" fill="#f05a14"/><path fill="#e34f0d" d="M0 1h16v1H0zM0 3h16v1H0zM0 5h16v1H0zM0 7h16v1H0zM0 9h16v1H0zM0 11h16v1H0zM0 13h16v1H0zM0 15h16v1H0z"/><path fill="#f2f1ee" d="M1 5h2v1h-2zM13 5h2v1h-2zM1 6h4v1h-4zM11 6h4v1h-4zM1 7h14v1h-14zM0 8h3v1h-3zM6 8h4v1h-4zM13 8h3v1h-3zM0 9h4v1h-4zM6 9h4v1h-4zM12 9h4v1h-4zM1 10h6v1h-6zM9 10h6v1h-6zM2 11h4v1h-4zM10 11h4v1h-4zM3 12h2v1h-2zM11 12h2v1h-2z"/><path fill="#101014" d="M4 8h2v2h-2zM10 8h2v2h-2z"/><path fill="#ffc9ad" d="M3 8h1v1h-1zM12 8h1v1h-1z"/></svg>';
+
+    expect(decodedSvg).toBe(canonicalSvg);
+    expect(decodedSvg).toContain('viewBox="0 0 16 16"');
+    expect(decodedSvg).toContain('shape-rendering="crispEdges"');
+    expect(decodedSvg).toContain('#f05a14');
+    expect(decodedSvg).toContain('#e34f0d');
+    expect(decodedSvg).toContain('#f2f1ee');
+    expect(decodedSvg).toContain('#101014');
+    expect(decodedSvg).toContain('#ffc9ad');
+    expect(decodedSvg).not.toContain('currentColor');
+    expect(decodedSvg).not.toContain('<circle');
+
+    const wallet = impersonatedSolanaWallet({ address: VALID_SOLANA_ADDRESS });
+    expect(wallet.icon).toBe(IMPERSONATED_SOLANA_WALLET_ICON);
+
+    const { accounts } = await wallet.features[StandardConnect].connect();
+    expect(accounts[0].icon).toBe(IMPERSONATED_SOLANA_WALLET_ICON);
   });
 
   it('rejects non-Solana chain configurations', () => {

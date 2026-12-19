@@ -1,7 +1,12 @@
 # IMPERSONATED\_SOLANA\_WALLET\_ICON
 
-> `const` **IMPERSONATED\_SOLANA\_WALLET\_ICON**: `WalletIcon` = `'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMiI+PHBhdGggZD0iTTEgMTJzNC04IDExLThzMTEgOCAxMSA4LTQgOC0xMSA4LTExLTgtMTEtOHoiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIzIi8+PC9zdmc+'`
+> `const` **IMPERSONATED\_SOLANA\_WALLET\_ICON**: `WalletIcon` = `'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgc2hhcGUtcmVuZGVyaW5nPSJjcmlzcEVkZ2VzIj48cmVjdCB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIGZpbGw9IiNmMDVhMTQiLz48cGF0aCBmaWxsPSIjZTM0ZjBkIiBkPSJNMCAxaDE2djFIMHpNMCAzaDE2djFIMHpNMCA1aDE2djFIMHpNMCA3aDE2djFIMHpNMCA5aDE2djFIMHpNMCAxMWgxNnYxSDB6TTAgMTNoMTZ2MUgwek0wIDE1aDE2djFIMHoiLz48cGF0aCBmaWxsPSIjZjJmMWVlIiBkPSJNMSA1aDJ2MWgtMnpNMTMgNWgydjFoLTJ6TTEgNmg0djFoLTR6TTExIDZoNHYxaC00ek0xIDdoMTR2MWgtMTR6TTAgOGgzdjFoLTN6TTYgOGg0djFoLTR6TTEzIDhoM3YxaC0zek0wIDloNHYxaC00ek02IDloNHYxaC00ek0xMiA5aDR2MWgtNHpNMSAxMGg2djFoLTZ6TTkgMTBoNnYxaC02ek0yIDExaDR2MWgtNHpNMTAgMTFoNHYxaC00ek0zIDEyaDJ2MWgtMnpNMTEgMTJoMnYxaC0yeiIvPjxwYXRoIGZpbGw9IiMxMDEwMTQiIGQ9Ik00IDhoMnYyaC0yek0xMCA4aDJ2MmgtMnoiLz48cGF0aCBmaWxsPSIjZmZjOWFkIiBkPSJNMyA4aDF2MWgtMXpNMTIgOGgxdjFoLTF6Ii8+PC9zdmc+'`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:44](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L44)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:49](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L49)
 
-Default Wallet Standard icon for [ImpersonatedSolanaWallet](/packages/satellite-solana/classes/ImpersonatedSolanaWallet.md) (minimal view-only eye SVG).
+Default Wallet Standard icon for [ImpersonatedSolanaWallet](/packages/satellite-solana/classes/ImpersonatedSolanaWallet.md): the canonical 16×16 TUWA
+orange pixel mask with fixed colors on a scanline tile.
+
+Uses explicit palette colors rather than `currentColor` because Wallet Standard icons are
+rendered through `<img>` data URIs, where `currentColor` cannot inherit the page theme and
+falls back to black on dark surfaces.

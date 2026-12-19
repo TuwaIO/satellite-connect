@@ -1,6 +1,6 @@
 # ImpersonatedSolanaReadOnlyError
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:56](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L56)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:61](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L61)
 
 Error thrown whenever a signing or transaction-sending operation is attempted on a view-only
 [ImpersonatedSolanaWallet](/packages/satellite-solana/classes/ImpersonatedSolanaWallet.md).
@@ -15,7 +15,7 @@ Error thrown whenever a signing or transaction-sending operation is attempted on
 
 > **new ImpersonatedSolanaReadOnlyError**(`message`): `ImpersonatedSolanaReadOnlyError`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:60](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L60)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:65](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L65)
 
 #### Parameters
 
@@ -37,6 +37,6 @@ Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:60](htt
 
 > `readonly` **code**: `"IMPERSONATED_SOLANA_READ_ONLY"`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:58](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L58)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:63](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L63)
 
 Machine-readable error code identifying a view-only impersonated wallet refusal.
