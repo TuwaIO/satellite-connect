@@ -14,9 +14,9 @@
     "postbuild": "tuwa-docs-search-index --force-language en"
   },
   "dependencies": {
-    "@tuwaio/docs-ui": "^0.12.3",
-    "framer-motion": "^14.14.0",
-    "next": "16.4.6",
+    "@tuwaio/docs-ui": "1.0.0-feat-payments-alpha.6.9d0929c",
+    "framer-motion": "^15.0.3",
+    "next": "16.5.3",
     "next-themes": "^0.4.6",
     "nextjs-toploader": "^3.9.17",
     "nextra": "^4.6.1",
@@ -27,8 +27,8 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5"
   }
