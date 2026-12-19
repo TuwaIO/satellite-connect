@@ -2,7 +2,7 @@
 
 > **SolanaSignerTarget** = `SolanaMessageSignerTarget`
 
-Defined in: satellite-solana/src/utils/signerUtils.ts:46
+Defined in: [satellite-solana/src/utils/signerUtils.ts:46](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/utils/signerUtils.ts#L46)
 
 What [createSolanaMessageSigner](/packages/satellite-solana/functions/createSolanaMessageSigner.md) signs with: the Wallet Standard `Wallet` and `WalletAccount` (see
 [unwrapUiWalletHandles](/packages/satellite-solana/functions/unwrapUiWalletHandles.md)), a wallet adapter, or the value of `useWallet()` from `@solana/wallet-adapter-react`

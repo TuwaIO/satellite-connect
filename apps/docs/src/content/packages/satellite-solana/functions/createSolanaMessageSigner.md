@@ -2,7 +2,7 @@
 
 > **createSolanaMessageSigner**(`target`, `options?`): (`message`) => `Promise`\<`string`\>
 
-Defined in: satellite-solana/src/utils/signerUtils.ts:72
+Defined in: [satellite-solana/src/utils/signerUtils.ts:72](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/utils/signerUtils.ts#L72)
 
 Creates a function that signs UTF-8 messages with a Solana wallet and returns base58 signatures. The adapter and the
 watcher use it as `signMessage` of a Solana connection. It is `createSolanaMessageSigner` of `@tuwaio/orbit-solana`,

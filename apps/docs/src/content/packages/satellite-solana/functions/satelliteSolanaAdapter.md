@@ -2,7 +2,7 @@
 
 > **satelliteSolanaAdapter**(`params`): [`SatelliteAdapter`](/packages/satellite-core/type-aliases/SatelliteAdapter.md)\<`UiWallet`, [`SolanaConnection`](/packages/satellite-solana/interfaces/SolanaConnection.md)\>
 
-Defined in: satellite-solana/src/adapters/solanaAdapter.ts:98
+Defined in: [satellite-solana/src/adapters/solanaAdapter.ts:98](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/adapters/solanaAdapter.ts#L98)
 
 Creates the Solana adapter for the Satellite Connect store (`createSatelliteConnectStore` from
 `@tuwaio/satellite-core` or `SatelliteConnectProvider` from `@tuwaio/satellite-react`). It implements

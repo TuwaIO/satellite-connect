@@ -2,7 +2,7 @@
 
 > **createDefaultTransports**(`chains`): `Record`\<`number`, `Transport`\>
 
-Defined in: satellite-evm/src/utils/createDefaultTransports.ts:29
+Defined in: [satellite-evm/src/utils/createDefaultTransports.ts:29](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/utils/createDefaultTransports.ts#L29)
 
 Creates the `transports` of a wagmi config: for every chain, the `chainTransport` from `@tuwaio/orbit-evm` over the
 default RPC URLs of its definition (`rpcUrls.default.http`), the next one when one does not answer. Those of the

@@ -2,7 +2,7 @@
 
 > **impersonatedSolanaWallet**(`parameters?`): [`ImpersonatedSolanaWallet`](/packages/satellite-solana/classes/ImpersonatedSolanaWallet.md)
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:402
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:402](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L402)
 
 Creates a view-only Wallet Standard Solana wallet for impersonating any valid Solana Base58
 address (mirroring `impersonated` in `@tuwaio/satellite-evm`).

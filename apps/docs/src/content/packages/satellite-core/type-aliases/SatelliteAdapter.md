@@ -2,7 +2,7 @@
 
 > **SatelliteAdapter**\<`C`, `W`\> = `BaseAdapter` & `object`
 
-Defined in: types.ts:81
+Defined in: [types.ts:81](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L81)
 
 Contract of a chain adapter used by [createSatelliteConnectStore](/packages/satellite-core/functions/createSatelliteConnectStore.md). `satelliteEVMAdapter` from
 `@tuwaio/satellite-evm` and `satelliteSolanaAdapter` from `@tuwaio/satellite-solana` implement it; implement it

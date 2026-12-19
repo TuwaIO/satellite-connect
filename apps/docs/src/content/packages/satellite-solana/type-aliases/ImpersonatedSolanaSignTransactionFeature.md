@@ -2,7 +2,7 @@
 
 > **ImpersonatedSolanaSignTransactionFeature** = `object`
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:79
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:79](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L79)
 
 Wallet Standard `solana:signTransaction` feature that always refuses signing.
 
@@ -12,7 +12,7 @@ Wallet Standard `solana:signTransaction` feature that always refuses signing.
 
 > `readonly` **solana:signTransaction**: `object`
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:80
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:80](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L80)
 
 #### signTransaction
 

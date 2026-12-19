@@ -2,7 +2,7 @@
 
 > `const` **safeSdkOptions**: `object`
 
-Defined in: satellite-evm/src/connectors/index.ts:5
+Defined in: [satellite-evm/src/connectors/index.ts:5](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/connectors/index.ts#L5)
 
 Options for the wagmi `safe` connector: `safe({ ...safeSdkOptions })`. They are passed to the Safe Apps SDK, which
 accepts messages only from a parent window whose origin matches one of `allowedDomains`.

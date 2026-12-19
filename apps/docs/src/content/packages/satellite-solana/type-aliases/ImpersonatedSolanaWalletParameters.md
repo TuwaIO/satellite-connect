@@ -2,7 +2,7 @@
 
 > **ImpersonatedSolanaWalletParameters** = `object`
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:114
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:114](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L114)
 
 Options of [ImpersonatedSolanaWallet](/packages/satellite-solana/classes/ImpersonatedSolanaWallet.md), [impersonatedSolanaWallet](/packages/satellite-solana/functions/impersonatedSolanaWallet.md), and
 [registerImpersonatedSolanaWallet](/packages/satellite-solana/functions/registerImpersonatedSolanaWallet.md).
@@ -13,7 +13,7 @@ Options of [ImpersonatedSolanaWallet](/packages/satellite-solana/classes/Imperso
 
 > `optional` **address?**: `string`
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:119
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:119](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L119)
 
 Optional Solana Base58 address to impersonate when `localStorage` does not hold a value under
 [IMPERSONATED\_SOLANA\_ADDRESS\_STORAGE\_KEY](/packages/satellite-solana/variables/IMPERSONATED_SOLANA_ADDRESS_STORAGE_KEY.md).
@@ -24,7 +24,7 @@ Optional Solana Base58 address to impersonate when `localStorage` does not hold 
 
 > `optional` **chains?**: readonly `` `solana:${string}` ``[]
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:132
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:132](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L132)
 
 Optional list of Solana Wallet Standard chain identifiers. Every entry must start with `'solana:'`.
 
@@ -34,7 +34,7 @@ Optional list of Solana Wallet Standard chain identifiers. Every entry must star
 
 > `optional` **features?**: `object`
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:139
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:139](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L139)
 
 Simulated wallet errors (mirroring `ImpersonatedParameters['features']` in `@tuwaio/satellite-evm`).
 `true` throws a default rejection error; an `Error` instance is thrown as is.
@@ -77,7 +77,7 @@ Simulated error thrown by `solana:signTransaction`.
 
 > `optional` **icon?**: `WalletIcon`
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:128
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:128](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L128)
 
 Optional Wallet Standard icon data URI.
 
@@ -87,7 +87,7 @@ Optional Wallet Standard icon data URI.
 
 > `optional` **name?**: `string`
 
-Defined in: satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:124
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:124](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L124)
 
 Optional Wallet Standard display name. Defaults to [IMPERSONATED\_SOLANA\_WALLET\_NAME](/packages/satellite-solana/variables/IMPERSONATED_SOLANA_WALLET_NAME.md)
 (`'Impersonated Connector'`), which maps to `'solana:impersonatedwallet'`.
