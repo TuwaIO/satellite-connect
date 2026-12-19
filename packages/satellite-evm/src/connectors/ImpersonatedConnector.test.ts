@@ -1,4 +1,5 @@
 import { impersonatedHelpers } from '@tuwaio/orbit-core';
+import { rpc } from 'viem/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { impersonated, safeSdkOptions } from './index';
@@ -107,5 +108,56 @@ describe('ImpersonatedConnector & safeSdkOptions', () => {
     vi.mocked(impersonatedHelpers.getImpersonated).mockReturnValue('  0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045  ');
     const provider = await connector.getProvider();
     expect(await provider.request({ method: 'eth_accounts' })).toEqual(['0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045']);
+  });
+
+  it('routes getProvider() RPC requests to connectedChainId after switchChain and honors explicit overrides', async () => {
+    vi.mocked(impersonatedHelpers.getImpersonated).mockReturnValue('0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045');
+    const httpSpy = vi.spyOn(rpc, 'http').mockResolvedValue({ result: '0x10' } as any);
+
+    const mockConfig = {
+      chains: [
+        { id: 1, name: 'Mainnet', rpcUrls: { default: { http: ['https://rpc-chain-1.example'] } } },
+        { id: 10, name: 'Optimism', rpcUrls: { default: { http: ['https://rpc-chain-10.example'] } } },
+      ],
+      emitter: { emit: vi.fn(), on: vi.fn() },
+    } as any;
+
+    const connector = impersonated({})(mockConfig);
+    await connector.setup?.();
+    await connector.connect();
+    await connector.switchChain?.({ chainId: 10 });
+
+    const activeProvider = await connector.getProvider();
+    await activeProvider.request({ method: 'eth_sendRawTransaction', params: ['0x01'] });
+    expect(httpSpy).toHaveBeenLastCalledWith('https://rpc-chain-10.example', {
+      body: { method: 'eth_sendRawTransaction', params: ['0x01'] },
+    });
+
+    const explicitProvider = await connector.getProvider({ chainId: 1 });
+    await explicitProvider.request({ method: 'eth_sendRawTransaction', params: ['0x01'] });
+    expect(httpSpy).toHaveBeenLastCalledWith('https://rpc-chain-1.example', {
+      body: { method: 'eth_sendRawTransaction', params: ['0x01'] },
+    });
+
+    httpSpy.mockRestore();
+  });
+
+  it('remains usable when NODE_ENV is production (e.g. production Storybook builds)', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      vi.mocked(impersonatedHelpers.getImpersonated).mockReturnValue('0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045');
+      const mockConfig = {
+        chains: [{ id: 1, name: 'Mainnet', rpcUrls: { default: { http: ['https://rpc'] } } }],
+        emitter: { emit: vi.fn(), on: vi.fn() },
+      } as any;
+
+      const connector = impersonated({})(mockConfig);
+      await connector.setup?.();
+      const result = await connector.connect();
+      expect(result.chainId).toBe(1);
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv;
+    }
   });
 });
