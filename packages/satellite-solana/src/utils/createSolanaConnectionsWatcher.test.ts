@@ -42,7 +42,8 @@ describe('createSolanaConnectionsWatcher', () => {
       },
     );
 
-    expect(disconnect).toHaveBeenCalledWith(`${OrbitAdapter.SOLANA}:phantom`);
+    // Once, although the wallet is not in the list either
+    expect(disconnect).toHaveBeenCalledExactlyOnceWith(`${OrbitAdapter.SOLANA}:phantom`);
   });
 
   it('disconnects if Solana account address does not match active SIWX session', () => {
