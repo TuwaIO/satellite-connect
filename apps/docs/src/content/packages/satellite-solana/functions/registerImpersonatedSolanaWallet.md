@@ -2,7 +2,7 @@
 
 > **registerImpersonatedSolanaWallet**(`parametersOrWallet?`): () => `void`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:426](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L426)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:433](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L433)
 
 Registers a view-only [ImpersonatedSolanaWallet](/packages/satellite-solana/classes/ImpersonatedSolanaWallet.md) with the Wallet Standard registry
 (`getWallets()` from `@wallet-standard/app`) so Satellite Connect, Pulsar, SNS lookups,

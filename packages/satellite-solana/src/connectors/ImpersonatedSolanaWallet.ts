@@ -176,10 +176,15 @@ function resolveSimulatedError(flag: boolean | Error | undefined, defaultSimulat
  *   and `solana:signOffchainMessage` are absent, so SIWX sign-in is unavailable.
  */
 export class ImpersonatedSolanaWallet implements Wallet {
+  /** The version of the Wallet Standard the wallet implements. */
   readonly version = '1.0.0' as const;
+  /** Always `true`: the wallet signs and sends nothing. */
   readonly isReadOnly = true as const;
+  /** The name in wallet lists, from which the connector type is made. */
   readonly name: string;
+  /** The icon in wallet lists, a data URI. */
   readonly icon: WalletIcon;
+  /** The Solana chains the wallet offers, such as `solana:mainnet`. */
   readonly chains: IdentifierArray;
 
   #accounts: readonly WalletAccount[] = Object.freeze([]);
@@ -231,10 +236,12 @@ export class ImpersonatedSolanaWallet implements Wallet {
     });
   }
 
+  /** The impersonated account while the wallet is connected, otherwise empty. `standard:events` reports a change. */
   get accounts(): readonly WalletAccount[] {
     return this.#accounts;
   }
 
+  /** The features of the wallet: connecting, disconnecting and events work, signing and sending always refuse. */
   get features(): ImpersonatedSolanaWalletFeatures {
     return this.#features;
   }

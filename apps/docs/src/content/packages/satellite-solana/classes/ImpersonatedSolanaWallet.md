@@ -23,7 +23,7 @@ Security invariants:
 
 > **new ImpersonatedSolanaWallet**(`parameters?`): `ImpersonatedSolanaWallet`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:191](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L191)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:196](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L196)
 
 #### Parameters
 
@@ -41,19 +41,9 @@ Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:191](ht
 
 > `readonly` **chains**: `IdentifierArray`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:183](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L183)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:188](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L188)
 
-Chains supported by the Wallet.
-
-A **chain** is an IdentifierString which identifies a blockchain in a canonical, human-readable format.
-[CAIP-2](https://github.com/ChainAgnostic/CAIPs/blob/master/CAIPs/caip-2.md) chain IDs are compatible with this,
-but are not required to be used.
-
-Each blockchain should define its own **chains** by extension of the Wallet Standard, using its own namespace.
-The `standard` and `experimental` namespaces are reserved by the Wallet Standard.
-
-The "@wallet-standard/features".EventsFeature \| \`standard:events\` feature should be used to notify the
-app if the value changes.
+The Solana chains the wallet offers, such as `solana:mainnet`.
 
 #### Implementation of
 
@@ -65,11 +55,9 @@ app if the value changes.
 
 > `readonly` **icon**: `` `data:image/svg+xml;base64,${string}` `` \| `` `data:image/webp;base64,${string}` `` \| `` `data:image/png;base64,${string}` `` \| `` `data:image/gif;base64,${string}` ``
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:182](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L182)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:186](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L186)
 
-WalletIcon \| Icon of the Wallet. This may be displayed by the app.
-
-Must be read-only, static, and canonically defined by the wallet extension or application.
+The icon in wallet lists, a data URI.
 
 #### Implementation of
 
@@ -81,7 +69,9 @@ Must be read-only, static, and canonically defined by the wallet extension or ap
 
 > `readonly` **isReadOnly**: `true`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:180](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L180)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:182](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L182)
+
+Always `true`: the wallet signs and sends nothing.
 
 ***
 
@@ -89,11 +79,9 @@ Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:180](ht
 
 > `readonly` **name**: `string`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:181](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L181)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:184](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L184)
 
-Name of the Wallet. This may be displayed by the app.
-
-Must be read-only, static, descriptive, unique, and canonically defined by the wallet extension or application.
+The name in wallet lists, from which the connector type is made.
 
 #### Implementation of
 
@@ -105,11 +93,9 @@ Must be read-only, static, descriptive, unique, and canonically defined by the w
 
 > `readonly` **version**: `"1.0.0"`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:179](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L179)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:180](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L180)
 
-WalletVersion \| Version of the Wallet Standard implemented by the Wallet.
-
-Must be read-only, static, and canonically defined by the Wallet Standard.
+The version of the Wallet Standard the wallet implements.
 
 #### Implementation of
 
@@ -123,17 +109,9 @@ Must be read-only, static, and canonically defined by the Wallet Standard.
 
 > **get** **accounts**(): readonly `WalletAccount`[]
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:234](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L234)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:240](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L240)
 
-WalletAccount \| Accounts that the app is authorized to use.
-
-This can be set by the Wallet so the app can use authorized accounts on the initial page load.
-
-The "@wallet-standard/features".ConnectFeature \| \`standard:connect\` feature should be used to obtain
-authorization to the accounts.
-
-The "@wallet-standard/features".EventsFeature \| \`standard:events\` feature should be used to notify the
-app if the value changes.
+The impersonated account while the wallet is connected, otherwise empty. `standard:events` reports a change.
 
 ##### Returns
 
@@ -151,37 +129,9 @@ readonly `WalletAccount`[]
 
 > **get** **features**(): [`ImpersonatedSolanaWalletFeatures`](/packages/satellite-solana/type-aliases/ImpersonatedSolanaWalletFeatures.md)
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:238](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L238)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:245](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L245)
 
-Features supported by the Wallet.
-
-A **feature name** is an IdentifierString which identifies a **feature** in a canonical, human-readable
-format.
-
-Each blockchain should define its own features by extension of the Wallet Standard.
-
-The `standard` and `experimental` namespaces are reserved by the Wallet Standard.
-
-A **feature** may have any type. It may be a single method or value, or a collection of them.
-
-A **conventional feature** has the following structure:
-
-```ts
- export type ExperimentalEncryptFeature = {
-     // Name of the feature.
-     'experimental:encrypt': {
-         // Version of the feature.
-         version: '1.0.0';
-         // Properties of the feature.
-         ciphers: readonly 'x25519-xsalsa20-poly1305'[];
-         // Methods of the feature.
-         encrypt (data: Uint8Array): Promise<Uint8Array>;
-     };
- };
-```
-
-The "@wallet-standard/features".EventsFeature \| \`standard:events\` feature should be used to notify the
-app if the value changes.
+The features of the wallet: connecting, disconnecting and events work, signing and sending always refuse.
 
 ##### Returns
 
@@ -197,7 +147,7 @@ app if the value changes.
 
 > **setAddress**(`address`): `void`
 
-Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:246](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L246)
+Defined in: [satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts:253](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/connectors/ImpersonatedSolanaWallet.ts#L253)
 
 Updates or clears the fallback in-memory Solana address used when `localStorage` has no
 impersonated Solana address set.
