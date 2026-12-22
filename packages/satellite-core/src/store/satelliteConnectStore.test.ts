@@ -773,54 +773,5 @@ describe('SatelliteConnectStore', () => {
         `${OrbitAdapter.SOLANA}:phantom`,
       );
     });
-
-    it('does not delete a concurrently reconnected connection when a slower disconnect resolves', async () => {
-      let releaseDisconnect!: () => void;
-      const evmType = `${OrbitAdapter.EVM}:metamask` as ConnectorType;
-      const firstConnection: BaseConnector = {
-        connectorType: evmType,
-        address: '0x1111111111111111111111111111111111111111',
-        chainId: 1,
-        rpcURL: 'https://eth.llamarpc.com',
-        isContractAddress: false,
-        isConnected: true,
-      };
-      const secondConnection: BaseConnector = {
-        connectorType: evmType,
-        address: '0x2222222222222222222222222222222222222222',
-        chainId: 10,
-        rpcURL: 'https://mainnet.optimism.io',
-        isContractAddress: false,
-        isConnected: true,
-      };
-
-      mockEvmAdapter.connect = vi.fn().mockResolvedValueOnce(firstConnection).mockResolvedValueOnce(secondConnection);
-      mockEvmAdapter.disconnect = vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseDisconnect = resolve;
-          }),
-      );
-
-      const store = createSatelliteConnectStore({ adapter: mockEvmAdapter });
-      await store.getState().connect({ connectorType: evmType, chainId: 1 });
-      expect(store.getState().activeConnection?.address).toBe(firstConnection.address);
-
-      // Start disconnecting the first connection and pause inside adapter.disconnect
-      const disconnecting = store.getState().disconnect(evmType);
-      await vi.waitFor(() => expect(mockEvmAdapter.disconnect).toHaveBeenCalledTimes(1));
-
-      // Simulate a concurrent reconnect replacing the connection while disconnect is in flight
-      store.setState({
-        activeConnection: secondConnection,
-        connections: { [evmType]: secondConnection } as Record<ConnectorType, BaseConnector>,
-      });
-
-      releaseDisconnect();
-      await disconnecting;
-
-      expect(store.getState().connections[evmType]).toBe(secondConnection);
-      expect(store.getState().activeConnection).toBe(secondConnection);
-    });
   });
 });

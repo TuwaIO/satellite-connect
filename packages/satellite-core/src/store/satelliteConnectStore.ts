@@ -191,6 +191,12 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
     // completions in switchConnection or disconnect never restore a disconnected or superseded wallet.
     let activeTransitionEpoch = 0;
 
+    // How many times each wallet has joined the connections. The object of a connection does not tell whether it is still
+    // the one a disconnect began with: `updateActiveConnection` replaces it, as when the wallet reports its network
+    const joined = new Map<ConnectorType, number>();
+    const markJoined = (connectorType: ConnectorType) =>
+      joined.set(connectorType, (joined.get(connectorType) ?? 0) + 1);
+
     // What a wallet must pass to count as connected. Apart from `internalParams`: a provider replaces those on
     // `updateParameters`, and this is set by another layer, such as Nova Connect
     let connectionGate: SatelliteConnectionGate<W> | undefined;
@@ -237,6 +243,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
     // A wallet left behind that answered after all. It joins the connections as a second wallet does, and nothing else of
     // `connect` runs for it. No disconnect: wagmi's injected connector would revoke what the user has just approved
     const addLeftBehindConnection = async (adapter: SatelliteAdapter<C, W>, connector: Connector<W>) => {
+      markJoined(connector.connectorType);
       set((state) => ({ connections: { ...state.connections, [connector.connectorType]: connector } }));
 
       await switchAdapterBackToActive(adapter);
@@ -327,6 +334,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
 
         // 2. Set initial connector state
         activeTransitionEpoch += 1;
+        markJoined(connector.connectorType);
         set((state) => {
           return {
             activeConnection: connector,
@@ -699,6 +707,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
             }
 
             const epoch = ++activeTransitionEpoch;
+            const joinedBefore = joined.get(connectorToDisconnect.connectorType);
 
             // 1. Disconnect at adapter level (use strict findAdapter so we never fall back to another chain family)
             const foundAdapter = findAdapter(getAdapterFromConnectorType(connectorToDisconnect.connectorType));
@@ -745,37 +754,26 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
               }
             }
 
-            // 4. Update state atomically using produce, revalidating against live state.connections
-            set((state) => {
-              // Compare against the unproxied live entry so a concurrent reconnect of the same
-              // connectorType during adapter.disconnect is never deleted or cleared from activeConnection.
-              const isSameConnection = state.connections[connectorType as ConnectorType] === connectorToDisconnect;
-              return immer.produce(state, (draft) => {
-                if (isSameConnection) {
-                  delete draft.connections[connectorType as ConnectorType];
+            // 4. Remove the connection, unless the wallet has connected again since (a `disconnectAll` and a `connect`)
+            const isSameConnection = joined.get(connectorToDisconnect.connectorType) === joinedBefore;
+            set((state) =>
+              immer.produce(state, (draft) => {
+                if (isSameConnection) delete draft.connections[connectorToDisconnect.connectorType];
+
+                // A wallet chosen meanwhile stays the active one
+                if (draft.activeConnection && !draft.connections[draft.activeConnection.connectorType]) {
+                  draft.activeConnection = (
+                    promotedConnectorType ? draft.connections[promotedConnectorType] : undefined
+                  ) as typeof draft.activeConnection;
                 }
 
-                // If another transition (e.g. disconnectAll or connect) superseded this disconnect,
-                // never overwrite activeConnection with a stale pre-await snapshot.
-                if (epoch !== activeTransitionEpoch) {
-                  if (isSameConnection && state.activeConnection === connectorToDisconnect) {
-                    draft.activeConnection = undefined;
-                  }
-                  return;
+                // The errors of a later change are its own
+                if (epoch === activeTransitionEpoch) {
+                  draft.connectionError = undefined;
+                  draft.switchNetworkError = undefined;
                 }
-
-                if (isSameConnection && draft.activeConnection?.connectorType === connectorType) {
-                  const livePromoted = promotedConnectorType ? draft.connections[promotedConnectorType] : undefined;
-                  draft.activeConnection = livePromoted as typeof draft.activeConnection;
-                } else if (draft.activeConnection && !draft.connections[draft.activeConnection.connectorType]) {
-                  draft.activeConnection = undefined;
-                }
-
-                // Clear errors
-                draft.connectionError = undefined;
-                draft.switchNetworkError = undefined;
-              });
-            });
+              }),
+            );
           } else {
             // Disconnect ALL connectors
             await get().disconnectAll();
