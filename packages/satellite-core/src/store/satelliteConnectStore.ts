@@ -99,8 +99,9 @@ const clearImpersonatedAddresses = () => {
  * - `orbit-core:lastConnectedConnector`: `{ connectorType, chainId, address }` of the active connection, where
  *   `chainId` is the chain the wallet is connected to, as normalized by the adapter. Written by `connect`,
  *   `switchConnection`, `disconnect` while other connections remain, and `updateActiveConnection` when the active
- *   connection changes account or chain; removed when the last connection is disconnected. `initializeAutoConnect`
- *   reads it, and so does `@tuwaio/pulsar-solana`, which finds the connected wallet by the address.
+ *   connection changes account or chain; removed when a wallet is disconnected and none takes its place.
+ *   `initializeAutoConnect` reads it, and so does `@tuwaio/pulsar-solana`, which finds the connected wallet by the
+ *   address.
  * - `orbit-core:recentlyConnectedConnectorsListHelpers`: `{ [connectorType]: { address, disconnectedTimestamp, icon } }`,
  *   updated with the current time on every `connect`. `initializeAutoConnect` removes entries older than 7 days.
  * - `satellite-connect:impersonatedAddress`: removed by `initializeAutoConnect`, by `disconnectAll` and when the last
@@ -190,6 +191,21 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
     // Monotonic generation incremented on every active-connection transition so stale async
     // completions in switchConnection or disconnect never restore a disconnected or superseded wallet.
     let activeTransitionEpoch = 0;
+
+    // The last wait for the gate's answer about a wallet that takes over after a `disconnect`: the wallet that has left, and what
+    // ends the wait. An answer can take as long as its person likes, and until it came no other `disconnect` did anything
+    let handover: { from: ConnectorType; end: () => void } | undefined;
+
+    // Every change of the active wallet begins with this, a `disconnect` too. It ends that wait: it was for the change before
+    const beginTransition = () => {
+      handover?.end();
+      handover = undefined;
+      activeTransitionEpoch += 1;
+      return activeTransitionEpoch;
+    };
+
+    // Counts `disconnect` calls that went ahead: `disconnecting` ends with the last of them
+    let disconnectRun = 0;
 
     // How many `disconnectAll` are running. No wallet takes over from another one meanwhile: the watcher of a chain reports each
     // wallet that has left with a `disconnect` of its own, and on a sign-out the next wallet was asked to sign in
@@ -337,7 +353,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
         }
 
         // 2. Set initial connector state
-        activeTransitionEpoch += 1;
+        beginTransition();
         markJoined(connector.connectorType);
         const joinedAs = joined.get(connector.connectorType);
         set((state) => {
@@ -704,21 +720,22 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
        * Disconnects the currently active wallet or a specific wallet
        */
       disconnect: async (connectorType?: string) => {
-        // Guard against re-entry
-        if (get().disconnecting) return;
+        // Guard against re-entry. While only the next wallet is being asked, a `disconnect` of any other than the wallet that has
+        // left already goes ahead: that one a watcher may report again
+        if (get().disconnecting && (!handover || handover.from === connectorType)) return;
+        const connectorToDisconnect = connectorType ? get().connections[connectorType as ConnectorType] : undefined;
+        if (connectorType && !connectorToDisconnect) {
+          console.warn(`No connection found for connector type: ${connectorType}`);
+          return;
+        }
+        disconnectRun += 1;
+        const run = disconnectRun;
         set({ disconnecting: true });
 
         try {
-          if (connectorType) {
+          if (connectorToDisconnect) {
             // Disconnect specific connector
-            const connectorToDisconnect = get().connections[connectorType as ConnectorType];
-
-            if (!connectorToDisconnect) {
-              console.warn(`No connection found for connector type: ${connectorType}`);
-              return;
-            }
-
-            const epoch = ++activeTransitionEpoch;
+            const epoch = beginTransition();
             const joinedBefore = joined.get(connectorToDisconnect.connectorType);
 
             // 1. Disconnect at adapter level (use strict findAdapter so we never fall back to another chain family)
@@ -757,8 +774,16 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
                   if (newAdapter.switchConnection) {
                     await newAdapter.switchConnection(candidateConnection.connectorType);
                   }
-                  // The active wallet is one that has passed: this one may not have, for the session of now
-                  await connectionGate?.(candidateConnection as Connector<W>, { isRestore: false });
+                  // The active wallet is one that has passed: this one may not have, for the session of now. The wallet that has
+                  // left stays the active one until the answer: a watcher of the session, as in Nova Connect, takes a moment
+                  // with no active wallet for a sign-out, which would end the sign-in of the next one
+                  if (connectionGate) {
+                    const passed = connectionGate(candidateConnection as Connector<W>, { isRestore: false });
+                    const overtaken = new Promise<void>((resolve) => {
+                      handover = { from: connectorToDisconnect.connectorType, end: resolve };
+                    });
+                    await Promise.race([passed, overtaken]);
+                  }
                   // Only promote if this disconnect transition is still current and the candidate is still connected
                   if (epoch === activeTransitionEpoch && get().connections[candidateConnection.connectorType]) {
                     promotedConnectorType = candidateConnection.connectorType;
@@ -798,10 +823,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
 
           // 5. Handle storage updates
           const finalState = get();
-          if (Object.keys(finalState.connections).length === 0) {
-            lastConnectedConnectorHelpers.removeLastConnectedConnector();
-            clearImpersonatedAddresses();
-          } else if (finalState.activeConnection) {
+          if (finalState.activeConnection) {
             // Update last connected to the current active one
             lastConnectedConnectorHelpers.setLastConnectedConnector(
               {
@@ -811,7 +833,11 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
               },
               memory(),
             );
+          } else {
+            // Also with other wallets connected, none of which has passed: the saved one is the wallet that was disconnected
+            lastConnectedConnectorHelpers.removeLastConnectedConnector();
           }
+          if (Object.keys(finalState.connections).length === 0) clearImpersonatedAddresses();
         } catch (e) {
           console.error('Disconnect operation failed:', e);
           // Set error state if needed
@@ -821,12 +847,12 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
             }),
           );
         } finally {
-          set({ disconnecting: false });
+          if (run === disconnectRun) set({ disconnecting: false });
         }
       },
 
       disconnectAll: async () => {
-        activeTransitionEpoch += 1;
+        beginTransition();
         leavingAll += 1;
         // Every connection of the store through its own adapter (the connection carries the wallet handles), then
         // whatever each adapter still holds in this page
@@ -840,7 +866,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
         await Promise.allSettled(adapterList().map(async (adapter) => adapter.disconnect()));
 
         leavingAll -= 1;
-        activeTransitionEpoch += 1;
+        beginTransition();
         set({
           activeConnection: undefined,
           connections: {},
@@ -937,7 +963,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           return;
         }
 
-        const epoch = ++activeTransitionEpoch;
+        const epoch = beginTransition();
 
         try {
           if (foundAdapter.switchConnection) {

@@ -2,7 +2,7 @@
 
 > **SatelliteConnectionGate**\<`W`\> = (`connection`, `context`) => `Promise`\<`void`\> \| `void`
 
-Defined in: [types.ts:480](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L480)
+Defined in: [types.ts:485](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L485)
 
 What a wallet must pass to count as connected, such as a sign-in. It runs after the wallet has connected and before the
 store shows it: while it runs `connecting` stays `true` and neither `activeConnection` nor `connections` hold the wallet.

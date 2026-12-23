@@ -325,3 +325,155 @@ describe('changes of the active wallet that overtake each other', () => {
     expect(store.getState().connectionError).toBeUndefined();
   });
 });
+
+// The gate can be a sign-in, whose person may answer in five minutes or never
+describe('a disconnect while the wallet that takes over is asked', () => {
+  /** Rabby has left, and MetaMask is asked. */
+  const askNext = async () => {
+    const setup = await storeWith(METAMASK, COINBASE, RABBY);
+    const { gate, answers, asked } = gateOf();
+    setup.store.getState().setConnectionGate(gate);
+    const disconnecting = setup.store.getState().disconnect(RABBY);
+    await vi.waitFor(() => expect(asked()).toEqual([METAMASK]));
+    return { ...setup, answers, asked, disconnecting };
+  };
+
+  // Not to be turned round: for a watcher of the session, as in Nova Connect, a moment with no active wallet is a sign-out. It
+  // ended the session of the wallet that left and with it the sign-in of the next one, which then stood connected with none
+  it('keeps the wallet that left as the active one until the answer, then changes them in one step', async () => {
+    const { store, active, answers, disconnecting } = await askNext();
+    const seen: (string | undefined)[] = [];
+    store.subscribe(({ activeConnection }) => seen.push(activeConnection?.connectorType));
+    expect(active()).toBe(RABBY);
+
+    answers.get(METAMASK)!.done();
+    await disconnecting;
+
+    expect([...new Set(seen)]).toEqual([METAMASK]);
+    expect(lastSaved()).toBe(METAMASK);
+  });
+
+  it('disconnects everything without waiting for the answer', async () => {
+    const { store, active, connected, disconnecting } = await askNext();
+
+    await store.getState().disconnect();
+    await disconnecting;
+
+    expect(connected()).toEqual([]);
+    expect(active()).toBeUndefined();
+    expect(lastSaved()).toBeUndefined();
+    expect(store.getState().disconnecting).toBe(false);
+  });
+
+  it('disconnects the wallet that is asked, and asks no other one', async () => {
+    const { store, active, connected, asked, disconnecting } = await askNext();
+
+    await store.getState().disconnect(METAMASK);
+    await disconnecting;
+
+    expect(asked()).toEqual([METAMASK]);
+    expect(connected()).toEqual([COINBASE]);
+    expect(active()).toBeUndefined();
+    expect(store.getState().disconnecting).toBe(false);
+  });
+
+  it('stays `disconnecting` until the later one is done too', async () => {
+    const { store, adapter, disconnecting } = await askNext();
+    const slow = pending();
+    adapter.disconnect.mockImplementationOnce(() => slow.promise);
+
+    const later = store.getState().disconnect(METAMASK);
+    await disconnecting;
+    expect(store.getState().disconnecting).toBe(true);
+
+    slow.done();
+    await later;
+    expect(store.getState().disconnecting).toBe(false);
+  });
+
+  it('goes on waiting when the wallet that left is reported again, as a watcher may', async () => {
+    const { store, adapter, active, asked, answers, disconnecting } = await askNext();
+
+    await store.getState().disconnect(RABBY);
+    expect(adapter.disconnect).toHaveBeenCalledTimes(1);
+    answers.get(METAMASK)!.done();
+    await disconnecting;
+
+    expect(asked()).toEqual([METAMASK]);
+    expect(active()).toBe(METAMASK);
+  });
+
+  it('goes on waiting when a wallet is named that is not connected', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { store, active, answers, disconnecting } = await askNext();
+
+    await store.getState().disconnect('evm:phantom');
+    expect(store.getState().disconnecting).toBe(true);
+    answers.get(METAMASK)!.done();
+    await disconnecting;
+
+    expect(active()).toBe(METAMASK);
+    expect(store.getState().disconnecting).toBe(false);
+  });
+
+  it('is over once another wallet has connected', async () => {
+    const { store, active, connected, answers, disconnecting } = await askNext();
+    const PHANTOM = 'evm:phantom' as ConnectorType;
+
+    const connecting = store.getState().connect({ connectorType: PHANTOM, chainId: 1 });
+    await vi.waitFor(() => expect(answers.has(PHANTOM)).toBe(true));
+    answers.get(PHANTOM)!.done();
+    await connecting;
+    await disconnecting;
+
+    expect(connected()).toEqual([METAMASK, COINBASE, PHANTOM]);
+    expect(active()).toBe(PHANTOM);
+    expect(lastSaved()).toBe(PHANTOM);
+    expect(store.getState().disconnecting).toBe(false);
+  });
+
+  it('is over once another connected wallet is chosen', async () => {
+    const { store, active, connected, answers, disconnecting } = await askNext();
+
+    const switching = store.getState().switchConnection(COINBASE);
+    await disconnecting;
+    expect(connected()).toEqual([METAMASK, COINBASE]);
+
+    await vi.waitFor(() => expect(answers.has(COINBASE)).toBe(true));
+    answers.get(COINBASE)!.done();
+    await switching;
+    expect(active()).toBe(COINBASE);
+    expect(lastSaved()).toBe(COINBASE);
+  });
+
+  it('is the only time a second disconnect goes ahead: beside a running one it is ignored, as before', async () => {
+    const { store, adapter, connected, answers, disconnecting } = await askNext();
+    answers.get(METAMASK)!.done();
+    await disconnecting;
+    const slow = pending();
+    adapter.disconnect.mockImplementationOnce(() => slow.promise);
+
+    const running = store.getState().disconnect(METAMASK);
+    await store.getState().disconnect(COINBASE);
+    expect(connected()).toEqual([METAMASK, COINBASE]);
+
+    slow.done();
+    await vi.waitFor(() => expect(answers.has(COINBASE)).toBe(true));
+    answers.get(COINBASE)!.done();
+    await running;
+    expect(connected()).toEqual([COINBASE]);
+  });
+
+  // It came back on the next page load, although its person had disconnected it
+  it('forgets the wallet that left when the next one is refused', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { active, answers, disconnecting } = await askNext();
+    expect(lastSaved()).toBe(RABBY);
+
+    answers.get(METAMASK)!.fail(new Error('User rejected the signature'));
+    await disconnecting;
+
+    expect(active()).toBeUndefined();
+    expect(lastSaved()).toBeUndefined();
+  });
+});

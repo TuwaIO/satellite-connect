@@ -341,9 +341,14 @@ export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> =
   connect: (params: { connectorType: ConnectorType; chainId: number | string }) => Promise<void>;
   /**
    * Disconnects one wallet, or all wallets when `connectorType` is omitted. When the active wallet is disconnected
-   * and others remain, the first remaining one becomes active. When no connection remains, the last connection and
-   * the impersonated address are removed from `localStorage`; otherwise the active one is saved as the last
-   * connection. Calls made while a disconnect is running are ignored.
+   * and others remain, the first remaining one becomes active. The active one is then saved as the last connection in
+   * `localStorage`; when no wallet is active, the last connection is removed, and with the last wallet the impersonated
+   * address too. Calls made while a disconnect is running are ignored.
+   *
+   * With a gate (see `setConnectionGate`) the wallet that takes over is asked first. The wallet that was disconnected
+   * stays `activeConnection` until the answer, and `disconnecting` stays `true`. The wait ends without an answer when
+   * the active wallet changes in another way: with a `disconnect` of another wallet or of all of them, which goes ahead
+   * then, a `connect` or a `switchConnection`.
    *
    * @param connectorType - Connector to disconnect.
    * @returns Resolves when done; never rejects.

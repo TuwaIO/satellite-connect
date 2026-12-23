@@ -625,6 +625,21 @@ describe('initializeAutoConnect without a blind disconnect', () => {
     expect(window.localStorage.getItem('satellite-connect:impersonatedSolanaAddress')).toBeNull();
   });
 
+  it('keeps the impersonated address while another wallet is still connected', async () => {
+    const store = createSatelliteConnectStore({
+      adapter: createAdapter(OrbitAdapter.EVM, ['Impersonated Wallet', 'MetaMask']),
+    });
+    await store.getState().connect({ connectorType: evmConnectorType('Impersonated Wallet'), chainId: 1 });
+    await store.getState().connect({ connectorType: evmConnectorType('MetaMask'), chainId: 1 });
+    impersonatedHelpers.setImpersonated('0x1111111111111111111111111111111111111111');
+
+    await store.getState().disconnect(evmConnectorType('MetaMask'));
+    expect(impersonatedHelpers.getImpersonated()).toBe('0x1111111111111111111111111111111111111111');
+
+    await store.getState().disconnect(evmConnectorType('Impersonated Wallet'));
+    expect(impersonatedHelpers.getImpersonated()).toBeFalsy();
+  });
+
   it('keeps a live Safe connection inside Safe{Wallet} instead of connecting it again', async () => {
     frame.isInSecureIframe = true;
     const SAFE = evmConnectorType('Safe');

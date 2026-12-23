@@ -2,7 +2,7 @@
 
 > **createSatelliteConnectStore**\<`C`, `W`\>(`params`): `StoreApi`\<[`ISatelliteConnectStore`](/packages/satellite-core/type-aliases/ISatelliteConnectStore.md)\<`C`, `W`\>\>
 
-Defined in: [store/satelliteConnectStore.ts:137](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/store/satelliteConnectStore.ts#L137)
+Defined in: [store/satelliteConnectStore.ts:138](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/store/satelliteConnectStore.ts#L138)
 
 Creates the Satellite Connect store: a vanilla Zustand store (`zustand/vanilla`) that holds the wallet connections
 and the actions described in [ISatelliteConnectStore](/packages/satellite-core/type-aliases/ISatelliteConnectStore.md). It has no UI and no framework dependency;
@@ -17,8 +17,9 @@ The state lives in memory. The actions read and write these keys through the hel
 - `orbit-core:lastConnectedConnector`: `{ connectorType, chainId, address }` of the active connection, where
   `chainId` is the chain the wallet is connected to, as normalized by the adapter. Written by `connect`,
   `switchConnection`, `disconnect` while other connections remain, and `updateActiveConnection` when the active
-  connection changes account or chain; removed when the last connection is disconnected. `initializeAutoConnect`
-  reads it, and so does `@tuwaio/pulsar-solana`, which finds the connected wallet by the address.
+  connection changes account or chain; removed when a wallet is disconnected and none takes its place.
+  `initializeAutoConnect` reads it, and so does `@tuwaio/pulsar-solana`, which finds the connected wallet by the
+  address.
 - `orbit-core:recentlyConnectedConnectorsListHelpers`: `{ [connectorType]: { address, disconnectedTimestamp, icon } }`,
   updated with the current time on every `connect`. `initializeAutoConnect` removes entries older than 7 days.
 - `satellite-connect:impersonatedAddress`: removed by `initializeAutoConnect`, by `disconnectAll` and when the last
