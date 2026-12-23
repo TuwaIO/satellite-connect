@@ -481,8 +481,8 @@ Error of the last failed `switchNetwork`, normalized with `normalizeError` from 
 Defined in: [types.ts:419](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L419)
 
 Merges fields into the connection of `connector.connectorType`, or into the active connection when it is omitted.
-Does nothing when that connector is not connected. When the active connection gets a new `chainId`, the last
-connection in `localStorage` is updated. The connection watchers call it on wallet events.
+Does nothing when that connector is not connected. When the active connection gets an `address` or a `chainId`, the
+last connection in `localStorage` is updated. The connection watchers call it on wallet events.
 
 #### Parameters
 

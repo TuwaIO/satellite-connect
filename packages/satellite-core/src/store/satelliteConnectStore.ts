@@ -99,8 +99,8 @@ const clearImpersonatedAddresses = () => {
  * - `orbit-core:lastConnectedConnector`: `{ connectorType, chainId, address }` of the active connection, where
  *   `chainId` is the chain the wallet is connected to, as normalized by the adapter. Written by `connect`,
  *   `switchConnection`, `disconnect` while other connections remain, and `updateActiveConnection` when the active
- *   connection changes chain; removed when the last connection is disconnected. `initializeAutoConnect` reads it, and
- *   so does `@tuwaio/pulsar-solana`.
+ *   connection changes account or chain; removed when the last connection is disconnected. `initializeAutoConnect`
+ *   reads it, and so does `@tuwaio/pulsar-solana`, which finds the connected wallet by the address.
  * - `orbit-core:recentlyConnectedConnectorsListHelpers`: `{ [connectorType]: { address, disconnectedTimestamp, icon } }`,
  *   updated with the current time on every `connect`. `initializeAutoConnect` removes entries older than 7 days.
  * - `satellite-connect:impersonatedAddress`: removed by `initializeAutoConnect`, by `disconnectAll` and when the last
@@ -857,13 +857,14 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
           return;
         }
 
-        // Update lastConnectedConnector storage if chainId changes and it's the active connector
-        if (connector.chainId && targetConnectorType === activeConnection?.connectorType) {
+        // The saved last connection follows the active wallet, its account as well as its chain: a Solana wallet reports a new
+        // account with no chain, and Pulsar, which finds the wallet that signs by the saved address, found none after that
+        if ((connector.chainId || connector.address) && targetConnectorType === activeConnection?.connectorType) {
           lastConnectedConnectorHelpers.setLastConnectedConnector(
             {
               connectorType: targetConnectorType,
-              chainId: connector.chainId,
-              address: connector.address ?? activeConnection?.address,
+              chainId: connector.chainId ?? activeConnection.chainId,
+              address: connector.address ?? activeConnection.address,
             },
             memory(),
           );

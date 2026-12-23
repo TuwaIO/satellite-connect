@@ -411,8 +411,8 @@ export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> =
   resetConnectionError: () => void;
   /**
    * Merges fields into the connection of `connector.connectorType`, or into the active connection when it is omitted.
-   * Does nothing when that connector is not connected. When the active connection gets a new `chainId`, the last
-   * connection in `localStorage` is updated. The connection watchers call it on wallet events.
+   * Does nothing when that connector is not connected. When the active connection gets an `address` or a `chainId`, the
+   * last connection in `localStorage` is updated. The connection watchers call it on wallet events.
    *
    * @param connector - Fields to merge.
    */
