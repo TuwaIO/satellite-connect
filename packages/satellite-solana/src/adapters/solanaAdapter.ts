@@ -20,6 +20,12 @@ import { connect, disconnect, unwrapUiWalletHandles } from '../utils/connectionU
 import { createSolanaMessageSigner, SolanaSignerTarget } from '../utils/signerUtils';
 
 /**
+ * How long a balance may take, in milliseconds. A client over several URLs leaves a silent one after 10 seconds by itself, and
+ * this gives it the time to ask the others.
+ */
+const BALANCE_LIMIT_MS = 30_000;
+
+/**
  * Options of {@link satelliteSolanaAdapter}: the RPC URLs, and the SNS lookups of `getName` and `getAvatar`, each off
  * by default.
  */
@@ -69,7 +75,7 @@ export interface SatelliteSolanaAdapterOptions extends SolanaRPCUrls {
  *   `chainId` and `rpcURL` to the new cluster, and does nothing when the requested chain is the current cluster in
  *   another form.
  * - `getBalance` reads the balance with `getBalance` over RPC, through the next URL of the cluster when one does not
- *   answer, and returns it in SOL.
+ *   answer, and returns it in SOL. It rejects after 30 seconds without an answer.
  * - `getExplorerUrl(url?, chainId?)` builds a Solana Explorer link (`explorer.solana.com`).
  * - `getName` and `getAvatar` come from `@tuwaio/orbit-solana` and send nothing by default: `getName` returns the
  *   address and `getAvatar` an identicon drawn here. With `snsName` and `snsAvatar` they ask the Bonfida SNS APIs for
@@ -227,7 +233,7 @@ export function satelliteSolanaAdapter({
 
     getBalance: async (address, chainId) => {
       const rpc = createSolanaRPC({ rpcUrlOrMoniker: getCluster({ cluster: chainId as string }), rpcUrls });
-      const balance = await rpc.getBalance(adr(address)).send();
+      const balance = await rpc.getBalance(adr(address)).send({ abortSignal: AbortSignal.timeout(BALANCE_LIMIT_MS) });
       return {
         value: decimalFixedPointToString(lamportsToSol(balance.value)),
         symbol: 'SOL',

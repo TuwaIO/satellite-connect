@@ -42,6 +42,43 @@ describe('the RPC URLs of a cluster', () => {
     expect(asked).toEqual([MAIN, SPARE]);
   });
 
+  // No error ever comes of a request a node took and does not answer, and a browser keeps it open for minutes
+  it('gives the balance up when the only one never answers', async () => {
+    vi.useFakeTimers();
+    // The fake timers leave this one alone
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException('No answer in time', 'TimeoutError')), ms);
+      return controller.signal;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error));
+          }),
+      ),
+    );
+    try {
+      let outcome: unknown;
+      satelliteSolanaAdapter({ rpcUrls: { devnet: MAIN } })
+        .getBalance(ADDRESS, 'solana:devnet')
+        .then(
+          () => (outcome = 'a balance'),
+          (error: Error) => (outcome = error.name),
+        );
+
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(outcome).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(outcome).toBe('TimeoutError');
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('gives the connection the first of them', async () => {
     const updateActiveWallet = vi.fn();
     const adapter = satelliteSolanaAdapter({ rpcUrls: { devnet: [MAIN, SPARE] } });

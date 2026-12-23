@@ -2,7 +2,7 @@
 
 > **satelliteSolanaAdapter**(`params`): [`SatelliteAdapter`](/packages/satellite-core/type-aliases/SatelliteAdapter.md)\<`UiWallet`, [`SolanaConnection`](/packages/satellite-solana/interfaces/SolanaConnection.md)\>
 
-Defined in: [satellite-solana/src/adapters/solanaAdapter.ts:98](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/adapters/solanaAdapter.ts#L98)
+Defined in: [satellite-solana/src/adapters/solanaAdapter.ts:104](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-solana/src/adapters/solanaAdapter.ts#L104)
 
 Creates the Solana adapter for the Satellite Connect store (`createSatelliteConnectStore` from
 `@tuwaio/satellite-core` or `SatelliteConnectProvider` from `@tuwaio/satellite-react`). It implements
@@ -36,7 +36,7 @@ Creates the Solana adapter for the Satellite Connect store (`createSatelliteConn
   `chainId` and `rpcURL` to the new cluster, and does nothing when the requested chain is the current cluster in
   another form.
 - `getBalance` reads the balance with `getBalance` over RPC, through the next URL of the cluster when one does not
-  answer, and returns it in SOL.
+  answer, and returns it in SOL. It rejects after 30 seconds without an answer.
 - `getExplorerUrl(url?, chainId?)` builds a Solana Explorer link (`explorer.solana.com`).
 - `getName` and `getAvatar` come from `@tuwaio/orbit-solana` and send nothing by default: `getName` returns the
   address and `getAvatar` an identicon drawn here. With `snsName` and `snsAvatar` they ask the Bonfida SNS APIs for
