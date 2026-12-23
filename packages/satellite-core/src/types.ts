@@ -319,7 +319,8 @@ export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> =
    * Sets `connecting`, calls the adapter's `connect` and `checkIsContractAddress` (on the chain the wallet is connected
    * to; a failure of this check is logged, and `isContractAddress` stays as the adapter gave it), awaits
    * `callbackAfterConnected`, then saves the last connection (with that chain) and the recently connected
-   * list to `localStorage`. Errors (including errors thrown
+   * list to `localStorage`, unless the wallet was disconnected (also by the callback) or another connected wallet was
+   * made active meanwhile. Errors (including errors thrown
    * by `callbackAfterConnected`) are stored in `connectionError`. When no adapter of the connector's chain family (the
    * prefix of `connectorType`) is configured, no adapter is called and the error is
    * `No adapter found for connector type: <connectorType>`.

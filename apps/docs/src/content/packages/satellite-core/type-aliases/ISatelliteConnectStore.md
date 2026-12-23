@@ -29,7 +29,7 @@ Chain-specific connection type.
 
 > `optional` **activeConnection?**: [`Connector`](/packages/satellite-core/type-aliases/Connector.md)\<`W`\>
 
-Defined in: [types.ts:407](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L407)
+Defined in: [types.ts:408](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L408)
 
 The active connection, or `undefined` when no wallet is connected.
 
@@ -39,14 +39,15 @@ The active connection, or `undefined` when no wallet is connected.
 
 > **connect**: (`params`) => `Promise`\<`void`\>
 
-Defined in: [types.ts:340](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L340)
+Defined in: [types.ts:341](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L341)
 
 Connects a wallet and makes it the active connection. When it is already connected, it only becomes active.
 
 Sets `connecting`, calls the adapter's `connect` and `checkIsContractAddress` (on the chain the wallet is connected
 to; a failure of this check is logged, and `isContractAddress` stays as the adapter gave it), awaits
 `callbackAfterConnected`, then saves the last connection (with that chain) and the recently connected
-list to `localStorage`. Errors (including errors thrown
+list to `localStorage`, unless the wallet was disconnected (also by the callback) or another connected wallet was
+made active meanwhile. Errors (including errors thrown
 by `callbackAfterConnected`) are stored in `connectionError`. When no adapter of the connector's chain family (the
 prefix of `connectorType`) is configured, no adapter is called and the error is
 `No adapter found for connector type: <connectorType>`.
@@ -89,7 +90,7 @@ Resolves when done; never rejects.
 
 > **connecting**: `boolean`
 
-Defined in: [types.ts:377](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L377)
+Defined in: [types.ts:378](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L378)
 
 `true` while `connect` is running.
 
@@ -99,7 +100,7 @@ Defined in: [types.ts:377](https://github.com/TuwaIO/satellite-connect/blob/main
 
 > `optional` **connectionError?**: `TuwaErrorState`
 
-Defined in: [types.ts:388](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L388)
+Defined in: [types.ts:389](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L389)
 
 Error of the last failed `connect` or `disconnect`, normalized with `normalizeError` from `@tuwaio/orbit-core`.
 
@@ -109,7 +110,7 @@ Error of the last failed `connect` or `disconnect`, normalized with `normalizeEr
 
 > **connections**: `Record`\<`ConnectorType`, [`Connector`](/packages/satellite-core/type-aliases/Connector.md)\<`W`\>\>
 
-Defined in: [types.ts:409](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L409)
+Defined in: [types.ts:410](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L410)
 
 All connected wallets by connector type. Several wallets can be connected at once; one of them is active.
 
@@ -119,7 +120,7 @@ All connected wallets by connector type. Several wallets can be connected at onc
 
 > **disconnect**: (`connectorType?`) => `Promise`\<`void`\>
 
-Defined in: [types.ts:350](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L350)
+Defined in: [types.ts:351](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L351)
 
 Disconnects one wallet, or all wallets when `connectorType` is omitted. When the active wallet is disconnected
 and others remain, the first remaining one becomes active. When no connection remains, the last connection and
@@ -146,7 +147,7 @@ Resolves when done; never rejects.
 
 > **disconnectAll**: () => `Promise`\<`void`\>
 
-Defined in: [types.ts:360](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L360)
+Defined in: [types.ts:361](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L361)
 
 Disconnects every connection of the store through its adapter, then calls every adapter's `disconnect` without a
 connection, so it also closes the other connections the adapters opened in this page (errors are ignored). Clears
@@ -166,7 +167,7 @@ Resolves when done.
 
 > **disconnecting**: `boolean`
 
-Defined in: [types.ts:379](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L379)
+Defined in: [types.ts:380](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L380)
 
 `true` while `disconnect` is running.
 
@@ -284,7 +285,7 @@ Rejects only when `localStorage` cannot be accessed.
 
 > **isAutoConnectFinished**: `boolean`
 
-Defined in: [types.ts:386](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L386)
+Defined in: [types.ts:387](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L387)
 
 `false` until the last started `initializeAutoConnect` finishes (with or without a connection, also when it
 rejects), then `true`. Until then, a missing `activeConnection` may still be restored: use this flag to tell a
@@ -297,7 +298,7 @@ wallet that is reconnecting after a page load from one that is not coming back. 
 
 > **rememberWallet**: `boolean`
 
-Defined in: [types.ts:368](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L368)
+Defined in: [types.ts:369](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L369)
 
 Whether the saved connection outlives the browser session: `true` keeps the last connection and the recent wallets
 in `localStorage`, so `initializeAutoConnect` reconnects the wallet after any page load until it is disconnected;
@@ -311,7 +312,7 @@ was saved with.
 
 > **resetConnectionError**: () => `void`
 
-Defined in: [types.ts:411](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L411)
+Defined in: [types.ts:412](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L412)
 
 Clears `connectionError`.
 
@@ -325,7 +326,7 @@ Clears `connectionError`.
 
 > **resetSwitchNetworkError**: () => `void`
 
-Defined in: [types.ts:441](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L441)
+Defined in: [types.ts:442](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L442)
 
 Clears `switchNetworkError`.
 
@@ -339,7 +340,7 @@ Clears `switchNetworkError`.
 
 > **setConnectionError**: (`error`) => `void`
 
-Defined in: [types.ts:394](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L394)
+Defined in: [types.ts:395](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L395)
 
 Sets `connectionError`, for example after a failed validation in your UI.
 
@@ -361,7 +362,7 @@ The error to show.
 
 > **setConnectionGate**: (`gate`) => `void`
 
-Defined in: [types.ts:405](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L405)
+Defined in: [types.ts:406](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L406)
 
 Sets what a wallet must pass to count as connected, or removes it with `undefined`. `connect`, a restore of
 `initializeAutoConnect`, `switchConnection` and the wallet that takes over after `disconnect` all go through it. A wallet
@@ -388,7 +389,7 @@ The gate. See [SatelliteConnectionGate](/packages/satellite-core/type-aliases/Sa
 
 > **setRememberWallet**: (`remember`) => `void`
 
-Defined in: [types.ts:375](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L375)
+Defined in: [types.ts:376](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L376)
 
 Sets `rememberWallet`, for example from a "Remember this wallet" checkbox, and moves the saved active connection
 and the recent entries of the connected wallets to the matching storage.
@@ -411,7 +412,7 @@ Keep the connection after the tab closes.
 
 > **switchConnection**: (`connectorType`) => `Promise`\<`void`\>
 
-Defined in: [types.ts:428](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L428)
+Defined in: [types.ts:429](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L429)
 
 Makes a connected wallet the active connection (through the adapter's `switchConnection`) and saves it as the
 last connection in `localStorage`. Does nothing, with a warning, when the connector is not connected; errors are
@@ -437,7 +438,7 @@ Resolves when done; never rejects.
 
 > **switchNetwork**: (`chainId`, `connectorType?`) => `Promise`\<`void`\>
 
-Defined in: [types.ts:437](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L437)
+Defined in: [types.ts:438](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L438)
 
 Moves a connection to another chain with the adapter's `checkAndSwitchNetwork`. Errors are stored in
 `switchNetworkError`. Does nothing when there is no such connection.
@@ -468,7 +469,7 @@ Resolves when done; never rejects.
 
 > `optional` **switchNetworkError?**: `TuwaErrorState`
 
-Defined in: [types.ts:439](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L439)
+Defined in: [types.ts:440](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L440)
 
 Error of the last failed `switchNetwork`, normalized with `normalizeError` from `@tuwaio/orbit-core`.
 
@@ -478,7 +479,7 @@ Error of the last failed `switchNetwork`, normalized with `normalizeError` from 
 
 > **updateActiveConnection**: (`connector`) => `void`
 
-Defined in: [types.ts:419](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L419)
+Defined in: [types.ts:420](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L420)
 
 Merges fields into the connection of `connector.connectorType`, or into the active connection when it is omitted.
 Does nothing when that connector is not connected. When the active connection gets an `address` or a `chainId`, the
@@ -502,7 +503,7 @@ Fields to merge.
 
 > **updateParameters**: (`parameters`) => `void`
 
-Defined in: [types.ts:449](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L449)
+Defined in: [types.ts:450](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L450)
 
 Replaces the adapters and `callbackAfterConnected` used by later actions. The state is not reset. Subscriptions of
 `watchConnectors` move to the new adapters (and are called once); with the same adapter objects, even in a new

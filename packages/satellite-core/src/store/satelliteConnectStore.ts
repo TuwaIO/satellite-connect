@@ -335,6 +335,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
         // 2. Set initial connector state
         activeTransitionEpoch += 1;
         markJoined(connector.connectorType);
+        const joinedAs = joined.get(connector.connectorType);
         set((state) => {
           return {
             activeConnection: connector,
@@ -361,28 +362,35 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
         // connection are its own now
         if (isLeftBehind()) return;
 
+        // The wallet was disconnected meanwhile, also by the callback itself, or another connected one was made active: what
+        // that saved stays, or the next page load would bring back a wallet that its person has disconnected. A later connect
+        // of the same wallet has a callback of its own to wait for, and `connecting` until then
+        const connectedConnection = get().activeConnection;
+        if (connectedConnection?.connectorType !== connectorType || joined.get(connectorType) !== joinedAs) {
+          if (run === connectRun) set({ connecting: false });
+          return;
+        }
+
         // 5. Final state updates
         set({ connecting: false });
-        const connectedConnection = get().activeConnection;
         lastConnectedConnectorHelpers.setLastConnectedConnector(
           {
             connectorType,
             // The chain the wallet is connected to, as normalized by the adapter (not the requested one)
-            chainId: connectedConnection?.chainId ?? chainId,
-            address: connectedConnection?.address,
+            chainId: connectedConnection.chainId ?? chainId,
+            address: connectedConnection.address,
           },
           memory(),
         );
 
         // Add to recently connected list
-        const activeConnection = get().activeConnection;
-        if (activeConnection && activeConnection.address) {
+        if (connectedConnection.address) {
           recentlyConnectedConnectorsListHelpers.addConnector(
-            activeConnection.connectorType,
+            connectedConnection.connectorType,
             {
-              address: activeConnection.address,
+              address: connectedConnection.address,
               disconnectedTimestamp: Date.now(),
-              icon: activeConnection.icon,
+              icon: connectedConnection.icon,
             },
             memory(),
           );

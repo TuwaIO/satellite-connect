@@ -122,3 +122,72 @@ describe('the last connection of a wallet that changes', () => {
     expect(saved()).toEqual({ connectorType: PHANTOM, chainId: 'devnet', address: addressOf(PHANTOM) });
   });
 });
+
+// A node takes its time to say whether the account is a contract, and a callback can be a sign-in that waits for a person
+describe('the last connection when the wallet leaves while its connect goes on', () => {
+  it('is none after a disconnect during the contract check', async () => {
+    const check = pending();
+    const { adapter, store, connect } = createStoreWith();
+    adapter.checkIsContractAddress.mockImplementationOnce(() => check.promise.then(() => false));
+    const connecting = connect(PHANTOM);
+    await vi.waitFor(() => expect(adapter.checkIsContractAddress).toHaveBeenCalledOnce());
+
+    await store.getState().disconnect(PHANTOM);
+    check.done();
+    await connecting;
+
+    expect(store.getState().connections).toEqual({});
+    expect(saved()).toBeUndefined();
+    expect(store.getState().connecting).toBe(false);
+  });
+
+  it('is none when the callback disconnects the wallet, as an app that does not take it', async () => {
+    const { store, connect } = createStoreWith(({ connectorType }) => store.getState().disconnect(connectorType));
+
+    await connect(PHANTOM);
+
+    expect(store.getState().connections).toEqual({});
+    expect(saved()).toBeUndefined();
+    expect(store.getState().connecting).toBe(false);
+  });
+
+  it('is that of the wallet made active meanwhile, not a mix of the two', async () => {
+    const check = pending();
+    const { adapter, store, connect } = createStoreWith();
+    await connect(SOLFLARE);
+    adapter.checkIsContractAddress.mockImplementationOnce(() => check.promise.then(() => false));
+    const connecting = connect(PHANTOM);
+    await vi.waitFor(() => expect(adapter.checkIsContractAddress).toHaveBeenCalledTimes(2));
+
+    await store.getState().switchConnection(SOLFLARE);
+    check.done();
+    await connecting;
+
+    expect(store.getState().activeConnection?.connectorType).toBe(SOLFLARE);
+    expect(Object.keys(store.getState().connections)).toEqual([SOLFLARE, PHANTOM]);
+    expect(saved()).toEqual({ connectorType: SOLFLARE, chainId: 'devnet', address: addressOf(SOLFLARE) });
+    expect(store.getState().connecting).toBe(false);
+  });
+
+  it('waits for the later connect of the same wallet, and so does `connecting`', async () => {
+    const signIns = [pending(), pending()];
+    const callback = vi.fn<() => Promise<void>>();
+    signIns.forEach(({ promise }) => callback.mockImplementationOnce(() => promise));
+    const { store, connect } = createStoreWith(callback);
+    const first = connect(PHANTOM);
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(1));
+
+    await store.getState().disconnect(PHANTOM);
+    const second = connect(PHANTOM);
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledTimes(2));
+    signIns[0].done();
+    await first;
+    expect(saved()).toBeUndefined();
+    expect(store.getState().connecting).toBe(true);
+
+    signIns[1].done();
+    await second;
+    expect(saved()).toEqual({ connectorType: PHANTOM, chainId: 'devnet', address: addressOf(PHANTOM) });
+    expect(store.getState().connecting).toBe(false);
+  });
+});
