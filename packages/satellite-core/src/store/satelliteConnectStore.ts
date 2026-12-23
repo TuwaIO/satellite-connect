@@ -191,6 +191,10 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
     // completions in switchConnection or disconnect never restore a disconnected or superseded wallet.
     let activeTransitionEpoch = 0;
 
+    // How many `disconnectAll` are running. No wallet takes over from another one meanwhile: the watcher of a chain reports each
+    // wallet that has left with a `disconnect` of its own, and on a sign-out the next wallet was asked to sign in
+    let leavingAll = 0;
+
     // How many times each wallet has joined the connections. The object of a connection does not tell whether it is still
     // the one a disconnect began with: `updateActiveConnection` replaces it, as when the wallet reports its network
     const joined = new Map<ConnectorType, number>();
@@ -738,7 +742,12 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
             let promotedConnectorType: ConnectorType | undefined;
 
             // 3. If the disconnected connector was active and there are remaining ones, switch first
-            if (epoch === activeTransitionEpoch && wasActiveConnection && remainingConnectors.length > 0) {
+            if (
+              leavingAll === 0 &&
+              epoch === activeTransitionEpoch &&
+              wasActiveConnection &&
+              remainingConnectors.length > 0
+            ) {
               const candidateConnection = remainingConnectors[0];
 
               try {
@@ -818,6 +827,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
 
       disconnectAll: async () => {
         activeTransitionEpoch += 1;
+        leavingAll += 1;
         // Every connection of the store through its own adapter (the connection carries the wallet handles), then
         // whatever each adapter still holds in this page
         for (const connection of Object.values(get().connections) as Connector<W>[]) {
@@ -829,6 +839,7 @@ export function createSatelliteConnectStore<C, W extends BaseConnector = BaseCon
         }
         await Promise.allSettled(adapterList().map(async (adapter) => adapter.disconnect()));
 
+        leavingAll -= 1;
         activeTransitionEpoch += 1;
         set({
           activeConnection: undefined,

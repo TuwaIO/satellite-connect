@@ -272,6 +272,41 @@ describe('changes of the active wallet that overtake each other', () => {
     expect(active()).toBeUndefined();
   });
 
+  // The watcher of a chain tells the store of a wallet that has left while the others are still leaving: on a sign-out the next
+  // one was then asked to sign in
+  it('asks no wallet to take over while everything is being disconnected', async () => {
+    const { store, adapter, active, connected } = await storeWith(METAMASK, RABBY);
+    const gate = vi.fn();
+    store.getState().setConnectionGate(gate);
+    const slow = pending();
+    adapter.disconnect.mockImplementationOnce(() => slow.promise);
+    const leaving = store.getState().disconnectAll();
+    await vi.waitFor(() => expect(adapter.disconnect).toHaveBeenCalledTimes(1));
+
+    await store.getState().disconnect(RABBY);
+    expect(gate).not.toHaveBeenCalled();
+    expect(active()).toBeUndefined();
+
+    slow.done();
+    await leaving;
+    expect(connected()).toEqual([]);
+  });
+
+  it('asks again once everything has been disconnected, also after a failure', async () => {
+    const { store, adapter, active } = await storeWith(METAMASK, RABBY);
+    adapter.disconnect.mockRejectedValueOnce(new Error('The wallet is gone'));
+    await store.getState().disconnectAll();
+
+    await store.getState().connect({ connectorType: METAMASK, chainId: 1 });
+    await store.getState().connect({ connectorType: RABBY, chainId: 1 });
+    const gate = vi.fn();
+    store.getState().setConnectionGate(gate);
+    await store.getState().disconnect(RABBY);
+
+    expect(gate).toHaveBeenCalledOnce();
+    expect(active()).toBe(METAMASK);
+  });
+
   it('shows no refusal once everything is disconnected', async () => {
     const { store, adapter } = await storeWith(METAMASK, RABBY);
     const { gate, answers } = gateOf();

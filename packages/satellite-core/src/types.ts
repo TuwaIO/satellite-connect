@@ -354,7 +354,8 @@ export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> =
    * connection, so it also closes the other connections the adapters opened in this page (errors are ignored). Clears
    * the connections and errors and removes the impersonated address from `localStorage`. The last connection is kept,
    * so `initializeAutoConnect` can restore it. Use it for an explicit "disconnect all", such as a logout:
-   * `initializeAutoConnect` does not call it.
+   * `initializeAutoConnect` does not call it. While it runs, a `disconnect` of one wallet, which the connection watchers
+   * call for each wallet that has left, makes no other wallet active and asks none to pass the gate.
    *
    * @returns Resolves when done.
    */

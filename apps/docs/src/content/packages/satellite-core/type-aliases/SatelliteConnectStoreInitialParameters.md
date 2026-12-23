@@ -2,7 +2,7 @@
 
 > **SatelliteConnectStoreInitialParameters**\<`C`, `W`\> = `OrbitGenericAdapter`\<[`SatelliteAdapter`](/packages/satellite-core/type-aliases/SatelliteAdapter.md)\<`C`, `W`\>\> & `object`
 
-Defined in: [types.ts:491](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L491)
+Defined in: [types.ts:492](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L492)
 
 Parameters of [createSatelliteConnectStore](/packages/satellite-core/functions/createSatelliteConnectStore.md): `adapter` (one adapter or an array, one per chain family) and an
 optional `callbackAfterConnected`.
