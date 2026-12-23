@@ -42,13 +42,18 @@ export interface EVMWatcherCallbacks {
    * Returns the current store state, for example the store's `getState`. The watcher calls it when it starts and on
    * every wagmi event, so it does not have to be recreated when the active connection or the error changes.
    *
-   * @returns The current `activeConnection` and `connectionError`.
+   * @returns The current `activeConnection`, `connectionError` and `connections`.
    */
   getState?: () => {
     /** The active connection. */
     activeConnection?: EVMConnection;
     /** The connection error. */
     connectionError?: TuwaErrorState | string;
+    /**
+     * The connected wallets by connector type. With them the watcher also disconnects a wallet that has left while it was
+     * not the active one.
+     */
+    connections?: Partial<Record<ConnectorType, unknown>>;
   };
 }
 
@@ -75,16 +80,39 @@ export interface EVMWatcherConfig {
   };
 }
 
+/** A list of wagmi connections, as `watchConnections` reports it. */
+type WagmiConnections = Parameters<WatchConnectionsParameters['onChange']>[0];
+
+/**
+ * The connector types of the wallets that have left wagmi's list, as when a person disconnects the site in the wallet.
+ * None when the list also brings a new wallet: wagmi's `reconnect` (`WagmiProvider` runs it after a page load) starts
+ * the list anew with the first wallet it restores and then adds the others, so one that is missing may be on its way
+ * back, and a disconnect would revoke its permission.
+ *
+ * @param connections - The list as it is.
+ * @param previous - The list as it was.
+ * @returns The connector types.
+ */
+const walletsThatLeft = (connections: WagmiConnections, previous: WagmiConnections): ConnectorType[] => {
+  const before = new Set(previous.map(({ connector }) => connector.uid));
+  if (connections.some(({ connector }) => !before.has(connector.uid))) return [];
+  const walletsOf = (list: WagmiConnections) =>
+    list.map(({ connector }) => getConnectorTypeFromName(OrbitAdapter.EVM, connector.name));
+  const present = new Set(walletsOf(connections));
+  return walletsOf(previous).filter((connectorType) => !present.has(connectorType));
+};
+
 /**
  * Keeps the Satellite Connect store in sync with wagmi, without a UI framework. `EVMConnectorsWatcher` from
  * `@tuwaio/satellite-react/evm` runs it in React apps.
  *
  * When created, it disconnects the active connection if the SIWX sign-in was rejected or failed (see
  * `SatelliteSiwxState` from `@tuwaio/satellite-core`), and sets `signMessage` on an active EVM connection that wagmi
- * reports as connected. Then it subscribes to wagmi's `watchConnections`. On every change, unless the active connection
- * belongs to another chain family:
- * - when wagmi has no connection left, the active connection is disconnected;
- * - otherwise, unless `connectionError` is set: while the user is signed in with SIWX, the active connection is
+ * reports as connected. Then it subscribes to wagmi's `watchConnections`. On every change:
+ * - a wallet that has left wagmi, as when its person disconnects the site in the wallet, is disconnected in the store
+ *   too, which makes another connected wallet the active one; a wallet that was not the active one needs `getState`;
+ * - otherwise, unless the active connection belongs to another chain family or `connectionError` is set: while the user
+ *   is signed in with SIWX, the active connection is
  *   disconnected when the wallet account or chain no longer matches the session; in all other cases the connector
  *   type, address, chain, RPC URL and `signMessage` of the wagmi connection are merged into the store.
  *
@@ -210,21 +238,32 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
    * such as account switches, network changes, or disconnections.
    *
    * @param connections - Array of all active connections from wagmi
+   * @param previousConnections - The array before the change
    * @internal
    */
-  const handleConnectionsChange: WatchConnectionsParameters['onChange'] = (connections): void => {
+  const handleConnectionsChange: WatchConnectionsParameters['onChange'] = (connections, previousConnections): void => {
     const { activeConnection, connectionError } = readState();
+    const left = walletsThatLeft(connections, previousConnections);
+
+    // A wallet that has left and was not the active one stayed among the connected ones, and `connect` of it did nothing:
+    // for the store it was connected, for wagmi it was not
+    const connected = callbacks.getState?.().connections ?? {};
+    for (const connectorType of left) {
+      if (connectorType !== activeConnection?.connectorType && connectorType in connected) disconnect(connectorType);
+    }
 
     // Early return: Skip processing if the active connection is not an EVM connector
     if (activeConnection && getAdapterFromConnectorType(activeConnection.connectorType) !== OrbitAdapter.EVM) {
       return;
     }
 
-    // Handle disconnection: If no connections exist, disconnect the active connector
+    // Handle disconnection: the active wallet has left, or no connections exist
+    const hasActiveLeft =
+      !!activeConnection && (connections.length === 0 || left.includes(activeConnection.connectorType));
+    if (hasActiveLeft) {
+      disconnect(activeConnection.connectorType);
+    }
     if (connections.length === 0) {
-      if (activeConnection) {
-        disconnect(activeConnection.connectorType);
-      }
       return;
     }
 
@@ -232,8 +271,9 @@ export function createEVMConnectionsWatcher(config: EVMWatcherConfig, callbacks:
     const currentConnection = getConnection(wagmiConfig);
 
     // Check SIWX session mismatch before the connectionError guard so an unrelated prior
-    // error cannot keep a mismatched account or chain connected.
-    if (activeConnection && handleSiwxMismatch(activeConnection, currentConnection)) {
+    // error cannot keep a mismatched account or chain connected. A wallet that has left is disconnected already, and
+    // wagmi's current one is the wallet that takes over: its fields go to the store below, before it does
+    if (activeConnection && !hasActiveLeft && handleSiwxMismatch(activeConnection, currentConnection)) {
       return;
     }
 

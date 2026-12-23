@@ -2,17 +2,18 @@
 
 > **createEVMConnectionsWatcher**(`config`, `callbacks`): () => `void`
 
-Defined in: [satellite-evm/src/utils/createEVMConnectionsWatcher.ts:123](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/utils/createEVMConnectionsWatcher.ts#L123)
+Defined in: [satellite-evm/src/utils/createEVMConnectionsWatcher.ts:151](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/utils/createEVMConnectionsWatcher.ts#L151)
 
 Keeps the Satellite Connect store in sync with wagmi, without a UI framework. `EVMConnectorsWatcher` from
 `@tuwaio/satellite-react/evm` runs it in React apps.
 
 When created, it disconnects the active connection if the SIWX sign-in was rejected or failed (see
 `SatelliteSiwxState` from `@tuwaio/satellite-core`), and sets `signMessage` on an active EVM connection that wagmi
-reports as connected. Then it subscribes to wagmi's `watchConnections`. On every change, unless the active connection
-belongs to another chain family:
-- when wagmi has no connection left, the active connection is disconnected;
-- otherwise, unless `connectionError` is set: while the user is signed in with SIWX, the active connection is
+reports as connected. Then it subscribes to wagmi's `watchConnections`. On every change:
+- a wallet that has left wagmi, as when its person disconnects the site in the wallet, is disconnected in the store
+  too, which makes another connected wallet the active one; a wallet that was not the active one needs `getState`;
+- otherwise, unless the active connection belongs to another chain family or `connectionError` is set: while the user
+  is signed in with SIWX, the active connection is
   disconnected when the wallet account or chain no longer matches the session; in all other cases the connector
   type, address, chain, RPC URL and `signMessage` of the wagmi connection are merged into the store.
 

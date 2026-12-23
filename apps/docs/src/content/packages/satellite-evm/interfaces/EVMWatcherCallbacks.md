@@ -63,7 +63,7 @@ every wagmi event, so it does not have to be recreated when the active connectio
 
 #### Returns
 
-The current `activeConnection` and `connectionError`.
+The current `activeConnection`, `connectionError` and `connections`.
 
 ##### activeConnection?
 
@@ -76,6 +76,13 @@ The active connection.
 > `optional` **connectionError?**: `string` \| `TuwaErrorState`
 
 The connection error.
+
+##### connections?
+
+> `optional` **connections?**: `Partial`\<`Record`\<`` `evm:${string}` `` \| `` `solana:${string}` `` \| `` `starknet:${string}` ``, `unknown`\>\>
+
+The connected wallets by connector type. With them the watcher also disconnects a wallet that has left while it was
+not the active one.
 
 ***
 

@@ -27,7 +27,7 @@ Whether to reconnect the last connected wallet after a page load (read on the fi
 
 > `optional` **callbackAfterConnected?**: [`ConnectedCallback`](/packages/satellite-core/type-aliases/ConnectedCallback.md)\<[`Connection`](/packages/satellite-react/react/type-aliases/Connection.md)\>
 
-Defined in: [satellite-core/src/types.ts:495](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L495)
+Defined in: [satellite-core/src/types.ts:496](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L496)
 
 Runs after a new wallet is connected. See [ConnectedCallback](/packages/satellite-core/type-aliases/ConnectedCallback.md).
 
@@ -51,7 +51,7 @@ Components that can read the store.
 
 > `optional` **rememberWallet?**: `boolean`
 
-Defined in: [satellite-core/src/types.ts:500](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L500)
+Defined in: [satellite-core/src/types.ts:501](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-core/src/types.ts#L501)
 
 The initial `rememberWallet` of the store: `false` saves connections in `sessionStorage` until the user asks to
 remember the wallet. Defaults to `true` (`localStorage`). Read once, when the store is created.

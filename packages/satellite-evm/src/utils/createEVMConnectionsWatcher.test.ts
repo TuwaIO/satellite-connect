@@ -1,4 +1,5 @@
 import { ConnectorType, OrbitAdapter } from '@tuwaio/orbit-core';
+import type { SatelliteSiwxState } from '@tuwaio/satellite-core';
 import type { Config } from '@wagmi/core';
 import * as wagmiCore from '@wagmi/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,11 @@ vi.mock('@wagmi/core', () => ({
 const OLD_ADDRESS = '0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B';
 const NEW_ADDRESS = '0x1111111111111111111111111111111111111111';
 const MATCHING_ADDRESS = '0x2222222222222222222222222222222222222222';
+
+/** The list wagmi reports while MetaMask is the only connected wallet. */
+const metaMaskOnly = (address: string) => [
+  { accounts: [address], chainId: 1, connector: { uid: 'metamask-uid', name: 'MetaMask' } },
+];
 
 describe('createEVMConnectionsWatcher', () => {
   const mockWagmiConfig = {} as Config;
@@ -97,7 +103,7 @@ describe('createEVMConnectionsWatcher', () => {
 
     expect(changeHandler).toBeDefined();
     // Simulate wagmi connection change
-    changeHandler!([{ accounts: [NEW_ADDRESS] }], []);
+    changeHandler!(metaMaskOnly(NEW_ADDRESS), metaMaskOnly(OLD_ADDRESS));
 
     expect(disconnect).toHaveBeenCalledWith(`${OrbitAdapter.EVM}:metamask`);
   });
@@ -144,7 +150,7 @@ describe('createEVMConnectionsWatcher', () => {
       },
     );
 
-    changeHandler!([{ accounts: [MATCHING_ADDRESS] }], []);
+    changeHandler!(metaMaskOnly(MATCHING_ADDRESS), metaMaskOnly(OLD_ADDRESS));
     expect(disconnect).not.toHaveBeenCalled();
   });
 
@@ -186,7 +192,7 @@ describe('createEVMConnectionsWatcher', () => {
         updateActiveConnection: vi.fn(),
       },
     );
-    changeHandler!([{ accounts: [MATCHING_ADDRESS] }], []);
+    changeHandler!(metaMaskOnly(MATCHING_ADDRESS), metaMaskOnly(OLD_ADDRESS));
 
     expect(disconnect).toHaveBeenCalledTimes(disconnects ? 1 : 0);
   });
@@ -231,7 +237,7 @@ describe('createEVMConnectionsWatcher', () => {
       },
     );
 
-    changeHandler!([{ accounts: [NEW_ADDRESS] }], []);
+    changeHandler!(metaMaskOnly(NEW_ADDRESS), metaMaskOnly(OLD_ADDRESS));
     expect(disconnect).not.toHaveBeenCalled();
   });
 
@@ -264,11 +270,11 @@ describe('createEVMConnectionsWatcher', () => {
 
     // A connection error set later stops the sync
     state.connectionError = 'User rejected';
-    changeHandler?.([{}], []);
+    changeHandler?.(metaMaskOnly('0xabc'), metaMaskOnly(OLD_ADDRESS));
     expect(updateActiveConnection).not.toHaveBeenCalled();
 
     state.connectionError = undefined;
-    changeHandler?.([{}], []);
+    changeHandler?.(metaMaskOnly('0xabc'), metaMaskOnly(OLD_ADDRESS));
     expect(updateActiveConnection).toHaveBeenCalledWith(expect.objectContaining({ chainId: 10, address: '0xabc' }));
   });
 
@@ -482,7 +488,7 @@ describe('createEVMConnectionsWatcher', () => {
       connector: { name: 'MetaMask' } as any,
     } as any);
 
-    changeHandler?.([{ accounts: [NEW_ADDRESS] }], []);
+    changeHandler?.(metaMaskOnly(NEW_ADDRESS), metaMaskOnly(OLD_ADDRESS));
     expect(disconnect).toHaveBeenCalledExactlyOnceWith(`${OrbitAdapter.EVM}:metamask`);
   });
 
@@ -525,7 +531,7 @@ describe('createEVMConnectionsWatcher', () => {
       },
     );
 
-    changeHandler?.([{ accounts: [NEW_ADDRESS] }], []);
+    changeHandler?.(metaMaskOnly(NEW_ADDRESS), metaMaskOnly(OLD_ADDRESS));
     expect(disconnect).not.toHaveBeenCalled();
   });
 
@@ -643,5 +649,82 @@ describe('createEVMConnectionsWatcher', () => {
 
     expect(disconnect).not.toHaveBeenCalled();
     expect(updateActiveConnection).not.toHaveBeenCalled();
+  });
+
+  // Two wallets on the real wagmi are in `walletLeaves.test.ts`
+  describe('when a wallet leaves the list', () => {
+    const METAMASK = `${OrbitAdapter.EVM}:metamask` as ConnectorType;
+    const RABBY = `${OrbitAdapter.EVM}:rabby` as ConnectorType;
+    const PHANTOM = `${OrbitAdapter.SOLANA}:phantom` as ConnectorType;
+    const rabby = { accounts: [NEW_ADDRESS], chainId: 1, connector: { uid: 'rabby-uid', name: 'Rabby' } };
+
+    /** Reports one change to a watcher over this state of the store. */
+    const report = (
+      connections: unknown[],
+      previous: unknown[],
+      state: { activeConnection?: unknown; connections?: object },
+      siwx?: SatelliteSiwxState,
+    ) => {
+      vi.mocked(wagmiCore.getConnection).mockReturnValue({ ...rabby, address: NEW_ADDRESS, isConnected: true } as any);
+      const disconnect = vi.fn();
+      const updateActiveConnection = vi.fn();
+      createEVMConnectionsWatcher(
+        { wagmiConfig: mockWagmiConfig, siwx },
+        { disconnect, updateActiveConnection, getState: () => state as any },
+      );
+      disconnect.mockClear();
+      updateActiveConnection.mockClear();
+      vi.mocked(wagmiCore.watchConnections)
+        .mock.calls.at(-1)![1]
+        .onChange(connections as any, previous as any);
+      return { disconnect, updateActiveConnection };
+    };
+
+    it('disconnects it too while a wallet of another chain family is the active one', () => {
+      const phantom = { connectorType: PHANTOM, address: 'phantom' };
+      const state = { activeConnection: phantom, connections: { [METAMASK]: {}, [PHANTOM]: phantom } };
+
+      const { disconnect, updateActiveConnection } = report([], metaMaskOnly(OLD_ADDRESS), state);
+
+      expect(disconnect).toHaveBeenCalledExactlyOnceWith(METAMASK);
+      expect(updateActiveConnection).not.toHaveBeenCalled();
+    });
+
+    it('leaves the store alone when the store does not have it, as a wallet that other code connected', () => {
+      const active = { connectorType: RABBY, address: NEW_ADDRESS };
+      const state = { activeConnection: active, connections: { [RABBY]: active } };
+
+      const { disconnect } = report([rabby], [rabby, ...metaMaskOnly(OLD_ADDRESS)], state);
+
+      expect(disconnect).not.toHaveBeenCalled();
+    });
+
+    it('keeps it while another connector of the same wallet stays: the store has one entry for both', () => {
+      const active = { connectorType: METAMASK, address: OLD_ADDRESS };
+      const state = { activeConnection: active, connections: { [METAMASK]: active } };
+      const second = { accounts: [OLD_ADDRESS], chainId: 1, connector: { uid: 'another-uid', name: 'MetaMask' } };
+
+      const { disconnect } = report([second], [...metaMaskOnly(OLD_ADDRESS), second], state);
+
+      expect(disconnect).not.toHaveBeenCalled();
+    });
+
+    it('gives the fields of the wallet that takes over to the store, also with a session of the one that left', () => {
+      const active = { connectorType: METAMASK, address: OLD_ADDRESS, chainId: 1 };
+      const state = { activeConnection: active, connections: { [METAMASK]: active, [RABBY]: {} } };
+      const session = { enabled: true, isSignedIn: true, address: `eip155:1:${OLD_ADDRESS}` };
+
+      const { disconnect, updateActiveConnection } = report(
+        [rabby],
+        [...metaMaskOnly(OLD_ADDRESS), rabby],
+        state,
+        session,
+      );
+
+      expect(disconnect).toHaveBeenCalledExactlyOnceWith(METAMASK);
+      expect(updateActiveConnection).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ connectorType: RABBY, address: NEW_ADDRESS }),
+      );
+    });
   });
 });
