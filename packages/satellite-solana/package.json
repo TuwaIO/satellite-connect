@@ -69,6 +69,7 @@
     "@tuwaio/orbit-core": ">=0.6.1",
     "@tuwaio/orbit-solana": ">=0.9",
     "@tuwaio/satellite-core": ">=0.7",
+    "@wallet-standard/app": "1.x.x",
     "@wallet-standard/base": "1.1.x",
     "@wallet-standard/features": "1.1.x",
     "@wallet-standard/ui": "1.x.x",
