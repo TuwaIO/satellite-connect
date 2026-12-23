@@ -8,7 +8,7 @@
 
 ## 2. Tech Stack (Verified)
 
-- **Core:** TypeScript 6.0.3 (pinned exactly in the root and every `packages/*` `package.json`), Node.js 20+, pnpm v12+ (Workspace).
+- **Core:** TypeScript 6.0.3 (pinned exactly in the root and every `packages/*` `package.json`), Node.js 22+, pnpm v12+ (Workspace).
 - **State:** `zustand` v5 (peer `5.x.x`, vanilla store) and `immer` v11 (peer `11.x.x`, a local `Immer` instance with `autoFreeze: false`), `@tuwaio/orbit-core` (peer `>=0.6.1`: the storage helpers take `{ remember }` for `rememberWallet`, and a browser that blocks storage finds nothing saved instead of failing) — peers of `satellite-core`.
 - **Testing:** `vitest` v5 (run per package via `pnpm test`). There is no DOM library: the React tests mock the React hooks with the small renderer in `satellite-react/src/testing/hookHarness.ts`.
 - **Web3 (EVM):** `@wagmi/core` (peer `3.x.x`), `viem` (peer `2.x.x`), `@tuwaio/orbit-core` (peer `>=0.6.1`: the CAIP helpers the watcher reads SIWX sessions with, and `getConnectorTypeFromName`, which goes through `formatConnectorName`) and `@tuwaio/orbit-evm` (peer `>=0.5`: `chainTransport`, which `createDefaultTransports` builds every chain's transport with) — peers of `satellite-evm`.
