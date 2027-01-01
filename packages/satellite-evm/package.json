@@ -8,6 +8,23 @@
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -49,20 +66,20 @@
     }
   ],
   "peerDependencies": {
-    "@tuwaio/orbit-core": ">=0.6.1",
-    "@tuwaio/orbit-evm": ">=0.5",
-    "@tuwaio/satellite-core": ">=0.7",
+    "@tuwaio/orbit-core": "^1.0.0",
+    "@tuwaio/orbit-evm": "^1.0.0",
+    "@tuwaio/satellite-core": "^1.0.0",
     "@wagmi/core": "3.x.x",
-    "viem": "2.x.x"
+    "viem": "^2.38.0"
   },
   "devDependencies": {
-    "@tuwaio/orbit-core": "^0.6.2",
-    "@tuwaio/orbit-evm": "^0.5.0",
+    "@tuwaio/orbit-core": "^1.0.0",
+    "@tuwaio/orbit-evm": "^1.0.0",
     "@tuwaio/satellite-core": "workspace:^",
-    "@wagmi/core": "^3.6.9",
+    "@wagmi/core": "^3.6.10",
     "tsup": "^9.0.0",
     "typescript": "6.0.3",
-    "viem": "^2.57.20",
-    "vitest": "^5.1.0"
+    "viem": "^2.58.14",
+    "vitest": "^5.1.2"
   }
 }

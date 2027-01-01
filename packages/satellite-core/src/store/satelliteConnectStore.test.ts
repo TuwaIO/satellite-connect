@@ -92,6 +92,19 @@ describe('SatelliteConnectStore', () => {
     expect(solana?.key).toBe(OrbitAdapter.SOLANA);
   });
 
+  it.each([
+    ['one adapter', () => mockEvmAdapter],
+    ['a list of adapters', () => [mockEvmAdapter]],
+  ])('gives no adapter of another chain family: %s', (_name, given) => {
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const store = createSatelliteConnectStore({ adapter: given() });
+
+    expect(store.getState().getAdapter(OrbitAdapter.SOLANA)).toBeUndefined();
+
+    expect(consoleWarn).toHaveBeenCalledTimes(1);
+    consoleWarn.mockRestore();
+  });
+
   it('connects to connector, updates state, and invokes callbackAfterConnected', async () => {
     const callbackAfterConnected = vi.fn();
     const store = createSatelliteConnectStore({
@@ -264,7 +277,7 @@ describe('SatelliteConnectStore', () => {
     expect(mockSolanaAdapter.disconnect).toHaveBeenCalled();
   });
 
-  it('delegates switchNetwork to adapter', async () => {
+  it('delegates switchNetwork to adapter with active connectorType', async () => {
     const store = createSatelliteConnectStore({ adapter: mockEvmAdapter });
 
     await store.getState().connect({
@@ -274,7 +287,12 @@ describe('SatelliteConnectStore', () => {
 
     await store.getState().switchNetwork(137);
 
-    expect(mockEvmAdapter.checkAndSwitchNetwork).toHaveBeenCalledWith(137, 1, expect.any(Function));
+    expect(mockEvmAdapter.checkAndSwitchNetwork).toHaveBeenCalledWith(
+      137,
+      1,
+      expect.any(Function),
+      `${OrbitAdapter.EVM}:metamask`,
+    );
   });
 
   it('sets switchNetworkError when switchNetwork fails', async () => {
@@ -570,6 +588,203 @@ describe('SatelliteConnectStore', () => {
       expect(evm.watch).not.toHaveBeenCalled();
       expect(() => stop()).not.toThrow();
       expect(evm.stop).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('readContractAddress concurrency safety', () => {
+    it('does not overwrite a newer address or chainId when checkIsContractAddress resolves late', async () => {
+      let resolveCheck!: (value: boolean) => void;
+      mockEvmAdapter.checkIsContractAddress = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveCheck = resolve;
+          }),
+      );
+
+      const store = createSatelliteConnectStore({ adapter: mockEvmAdapter });
+      const connecting = store.getState().connect({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 1,
+      });
+
+      await vi.waitFor(() => expect(mockEvmAdapter.checkIsContractAddress).toHaveBeenCalledTimes(1));
+
+      // Simulate a concurrent account and network switch while checkIsContractAddress is in flight
+      store.getState().updateActiveConnection({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        address: '0x2222222222222222222222222222222222222222',
+        chainId: 8453,
+      });
+
+      resolveCheck(true);
+      await connecting;
+
+      const active = store.getState().activeConnection;
+      expect(active?.address).toBe('0x2222222222222222222222222222222222222222');
+      expect(active?.chainId).toBe(8453);
+      expect(active?.isContractAddress).toBe(false);
+    });
+
+    it('merges only isContractAddress into the live connection when account and chain still match', async () => {
+      let resolveCheck!: (value: boolean) => void;
+      mockEvmAdapter.checkIsContractAddress = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveCheck = resolve;
+          }),
+      );
+
+      const store = createSatelliteConnectStore({ adapter: mockEvmAdapter });
+      const connecting = store.getState().connect({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 1,
+      });
+
+      await vi.waitFor(() => expect(mockEvmAdapter.checkIsContractAddress).toHaveBeenCalledTimes(1));
+
+      // Another non-identity property updates while checkIsContractAddress is in flight
+      store.getState().updateActiveConnection({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        rpcURL: 'https://updated.rpc.example',
+      });
+
+      resolveCheck(true);
+      await connecting;
+
+      const active = store.getState().activeConnection;
+      expect(active?.isContractAddress).toBe(true);
+      expect(active?.rpcURL).toBe('https://updated.rpc.example');
+    });
+  });
+
+  describe('switchNetwork connectorType scoping', () => {
+    it('updates only the targeted non-active Solana connection without overwriting the active EVM connection', async () => {
+      mockSolanaAdapter.checkAndSwitchNetwork = vi.fn(async (chainId, _currentChainId, updateActiveConnector) => {
+        updateActiveConnector?.({
+          chainId,
+          rpcURL: 'https://api.devnet.solana.com',
+        });
+      });
+
+      const store = createSatelliteConnectStore({ adapter: [mockEvmAdapter, mockSolanaAdapter] });
+
+      // Connect Solana first, then EVM so EVM is activeConnection
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.SOLANA}:phantom` as ConnectorType,
+        chainId: 'mainnet',
+      });
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 1,
+      });
+
+      expect(store.getState().activeConnection?.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+
+      // Switch network on the non-active Solana connection
+      await store.getState().switchNetwork('devnet', `${OrbitAdapter.SOLANA}:phantom` as ConnectorType);
+
+      const state = store.getState();
+      // Active EVM connection must remain untouched
+      expect(state.activeConnection?.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+      expect(state.activeConnection?.chainId).toBe(1);
+      expect(state.activeConnection?.rpcURL).toBe('https://eth.llamarpc.com');
+
+      // Targeted non-active Solana connection must be updated
+      const solanaConn = state.connections[`${OrbitAdapter.SOLANA}:phantom` as ConnectorType];
+      expect(solanaConn?.chainId).toBe('devnet');
+      expect(solanaConn?.rpcURL).toBe('https://api.devnet.solana.com');
+    });
+  });
+
+  describe('updateActiveConnection and strict adapter lookup', () => {
+    it('does nothing without warning when updating an unconnected wallet or when activeConnection is undefined', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const store = createSatelliteConnectStore({ adapter: mockEvmAdapter });
+
+      store.getState().updateActiveConnection({ chainId: 10 });
+      store.getState().updateActiveConnection({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 10,
+        address: '0x1234567890123456789012345678901234567890',
+      });
+
+      expect(store.getState().activeConnection).toBeUndefined();
+      expect(store.getState().connections).toEqual({});
+      expect(warnSpy).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+
+    it('uses findAdapter without cross-family fallback in disconnect, switchConnection, and switchNetwork', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const store = createSatelliteConnectStore({ adapter: [mockEvmAdapter, mockSolanaAdapter] });
+
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.SOLANA}:phantom` as ConnectorType,
+        chainId: 'mainnet',
+      });
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 1,
+      });
+
+      // Remove the Solana adapter while the Solana connection is still recorded in state
+      store.getState().updateParameters({ adapter: mockEvmAdapter });
+      vi.clearAllMocks();
+
+      // switchNetwork targeting Solana must fail cleanly without falling back to the EVM adapter
+      await store.getState().switchNetwork('devnet', `${OrbitAdapter.SOLANA}:phantom` as ConnectorType);
+      expect(mockEvmAdapter.checkAndSwitchNetwork).not.toHaveBeenCalled();
+      expect(store.getState().switchNetworkError?.message).toContain('No adapter found');
+
+      // switchConnection targeting Solana must not fall back to the EVM adapter
+      await store.getState().switchConnection(`${OrbitAdapter.SOLANA}:phantom` as ConnectorType);
+      expect(mockEvmAdapter.switchConnection).not.toHaveBeenCalled();
+      expect(store.getState().activeConnection?.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+
+      // disconnect targeting Solana must clean state without calling EVM adapter disconnect
+      await store.getState().disconnect(`${OrbitAdapter.SOLANA}:phantom` as ConnectorType);
+      expect(mockEvmAdapter.disconnect).not.toHaveBeenCalled();
+      expect(store.getState().connections[`${OrbitAdapter.SOLANA}:phantom` as ConnectorType]).toBeUndefined();
+
+      warnSpy.mockRestore();
+    });
+
+    it('does not fall back to another adapter when promoting a remaining connector during disconnect', async () => {
+      const store = createSatelliteConnectStore({ adapter: [mockEvmAdapter, mockSolanaAdapter] });
+
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.SOLANA}:phantom` as ConnectorType,
+        chainId: 'mainnet',
+      });
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+        chainId: 1,
+      });
+
+      // Remove Solana adapter, then disconnect the active EVM wallet
+      store.getState().updateParameters({ adapter: mockEvmAdapter });
+      vi.clearAllMocks();
+
+      await store.getState().disconnect(`${OrbitAdapter.EVM}:metamask` as ConnectorType);
+      expect(mockEvmAdapter.switchConnection).not.toHaveBeenCalled();
+    });
+
+    it('always forwards targetConnector.connectorType when switchNetwork is called without explicit connectorType', async () => {
+      const store = createSatelliteConnectStore({ adapter: mockSolanaAdapter });
+
+      await store.getState().connect({
+        connectorType: `${OrbitAdapter.SOLANA}:phantom` as ConnectorType,
+        chainId: 'mainnet',
+      });
+
+      await store.getState().switchNetwork('devnet');
+
+      expect(mockSolanaAdapter.checkAndSwitchNetwork).toHaveBeenCalledWith(
+        'devnet',
+        'solana:mainnet',
+        expect.any(Function),
+        `${OrbitAdapter.SOLANA}:phantom`,
+      );
     });
   });
 });

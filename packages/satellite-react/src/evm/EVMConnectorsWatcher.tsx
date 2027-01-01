@@ -1,7 +1,7 @@
 import type { SatelliteSiwxState } from '@tuwaio/satellite-core';
 import type { createEVMConnectionsWatcher } from '@tuwaio/satellite-evm';
 import { type Config, hydrate } from '@wagmi/core';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 
 import { SatelliteStoreContext, useSatelliteConnectStore } from '../hooks/satelliteHook';
 import { useStableSiwxState } from '../hooks/useStableSiwxState';
@@ -21,20 +21,6 @@ export interface EVMConnectorsWatcherProps {
    * `@tuwaio/siwx-react`. The watcher is restarted when one of its fields changes.
    */
   siwx?: SatelliteSiwxState;
-
-  /**
-   * Legacy SIWE state, used only when `siwx` is not passed.
-   *
-   * @deprecated Pass `siwx` instead.
-   */
-  siwe?: {
-    /** Whether the user rejected the sign-in or it failed. */
-    isRejected?: boolean;
-    /** Whether the user is signed in. */
-    isSignedIn?: boolean;
-    /** Whether sign-in is enabled. `false` turns off the disconnect on rejection. */
-    enabled?: boolean;
-  };
 }
 
 type CreateEVMConnectionsWatcher = typeof createEVMConnectionsWatcher;
@@ -132,14 +118,12 @@ function useHydrateWagmiConfig(wagmiConfig: Config) {
  * @param props.createWatcher - `createEVMConnectionsWatcher` from `@tuwaio/satellite-evm`.
  * @param props.wagmiConfig - The wagmi config to watch.
  * @param props.siwx - Optional SIWX session state.
- * @param props.siwe - Deprecated SIWE state.
  * @returns `null`.
  */
 function EVMConnectionsSync({
   createWatcher,
   wagmiConfig,
   siwx,
-  siwe,
 }: EVMConnectorsWatcherProps & { createWatcher: CreateEVMConnectionsWatcher }) {
   const activeConnection = useSatelliteConnectStore((store) => store.activeConnection);
   const disconnect = useSatelliteConnectStore((store) => store.disconnect);
@@ -148,19 +132,11 @@ function EVMConnectionsSync({
   const store = useContext(SatelliteStoreContext);
 
   const stableSiwx = useStableSiwxState(siwx);
-  const hasSiwe = siwe !== undefined;
-  const siweEnabled = siwe?.enabled;
-  const siweIsSignedIn = siwe?.isSignedIn;
-  const siweIsRejected = siwe?.isRejected;
-  const stableSiwe = useMemo(
-    () => (hasSiwe ? { enabled: siweEnabled, isSignedIn: siweIsSignedIn, isRejected: siweIsRejected } : undefined),
-    [hasSiwe, siweEnabled, siweIsSignedIn, siweIsRejected],
-  );
 
   useEffect(
     () =>
       createWatcher(
-        { wagmiConfig, siwx: stableSiwx, siwe: stableSiwe },
+        { wagmiConfig, siwx: stableSiwx },
         {
           disconnect,
           updateActiveConnection,
@@ -176,7 +152,6 @@ function EVMConnectionsSync({
       store,
       wagmiConfig,
       stableSiwx,
-      stableSiwe,
       activeConnection?.connectorType,
       connectionError,
       disconnect,

@@ -11,23 +11,45 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs",
-      "default": "./dist/index.js"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./evm": {
-      "types": "./dist/evm/index.d.ts",
-      "import": "./dist/evm/index.js",
-      "require": "./dist/evm/index.cjs",
-      "default": "./dist/evm/index.js"
+      "import": {
+        "types": "./dist/evm/index.d.ts",
+        "default": "./dist/evm/index.js"
+      },
+      "require": {
+        "types": "./dist/evm/index.d.cts",
+        "default": "./dist/evm/index.cjs"
+      }
     },
     "./solana": {
-      "types": "./dist/solana/index.d.ts",
-      "import": "./dist/solana/index.js",
-      "require": "./dist/solana/index.cjs",
-      "default": "./dist/solana/index.js"
-    }
+      "import": {
+        "types": "./dist/solana/index.d.ts",
+        "default": "./dist/solana/index.js"
+      },
+      "require": {
+        "types": "./dist/solana/index.d.cts",
+        "default": "./dist/solana/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/index.cjs",
+    "./dist/chunk-*.js",
+    "./dist/chunk-*.cjs"
+  ],
+  "engines": {
+    "node": ">=22"
   },
   "publishConfig": {
     "access": "public"
@@ -69,10 +91,10 @@
     }
   ],
   "peerDependencies": {
-    "@tuwaio/orbit-core": ">=0.6.1",
-    "@tuwaio/satellite-core": ">=0.7",
-    "@tuwaio/satellite-evm": ">=0.7",
-    "@tuwaio/satellite-solana": ">=0.7",
+    "@tuwaio/orbit-core": "^1.0.0",
+    "@tuwaio/satellite-core": "^1.0.0",
+    "@tuwaio/satellite-evm": "^1.0.0",
+    "@tuwaio/satellite-solana": "^1.0.0",
     "@wagmi/core": "3.x.x",
     "@wallet-standard/react": "1.x.x",
     "react": ">=19.2.3",
@@ -93,17 +115,17 @@
     }
   },
   "devDependencies": {
-    "@tuwaio/orbit-core": "^0.6.2",
+    "@tuwaio/orbit-core": "^1.0.0",
     "@tuwaio/satellite-core": "workspace:^",
     "@tuwaio/satellite-evm": "workspace:^",
     "@tuwaio/satellite-solana": "workspace:^",
-    "@types/react": "^19.3.0",
-    "@wagmi/core": "^3.6.9",
+    "@types/react": "^19.3.4",
+    "@wagmi/core": "^3.6.10",
     "@wallet-standard/react": "^1.0.3",
     "react": "^19.3.1",
     "tsup": "^9.0.0",
     "typescript": "6.0.3",
-    "viem": "^2.57.20",
+    "viem": "^2.58.14",
     "zustand": "^5.1.0"
   }
 }

@@ -20,6 +20,7 @@ import {
  * @param uiWallet - The UI wallet handle.
  * @param uiAccount - The UI account handle.
  * @returns The underlying wallet and account, or the handles themselves when they are not registered.
+ * @internal
  */
 export function unwrapUiWalletHandles(
   uiWallet: UiWallet,
@@ -63,6 +64,7 @@ export function unwrapUiWalletHandles(
  *   console.log('Connected account:', accounts[0].address);
  * }
  * ```
+ * @internal
  */
 export async function connect(
   uiWallet: UiWallet,
@@ -94,6 +96,7 @@ export async function connect(
  * @returns Resolves when the wallet has disconnected.
  * @throws {Error} A `WalletStandardError` when the wallet does not implement `standard:disconnect` (the wallets of
  * `getAvailableSolanaConnectors` from `@tuwaio/orbit-solana` always do), or the wallet's error.
+ * @internal
  */
 export async function disconnect(uiWallet: UiWallet): Promise<void> {
   // Get the disconnect feature if available

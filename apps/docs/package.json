@@ -14,24 +14,21 @@
     "postbuild": "tuwa-docs-search-index --force-language en"
   },
   "dependencies": {
-    "@tuwaio/docs-ui": "^0.12.3",
-    "framer-motion": "^14.14.0",
-    "next": "16.4.6",
-    "next-images": "^1.8.5",
+    "@tuwaio/docs-ui": "1.0.0-feat-payments-alpha.5.52ef3d8",
+    "framer-motion": "^15.0.3",
+    "next": "16.5.3",
     "next-themes": "^0.4.6",
     "nextjs-toploader": "^3.9.17",
     "nextra": "^4.6.1",
     "nextra-theme-docs": "^4.6.1",
     "pagefind": "^1.6.0",
-    "pino-pretty": "13.2.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "superjson": "^2.2.6"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5"
   }

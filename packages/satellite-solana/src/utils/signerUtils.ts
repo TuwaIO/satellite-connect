@@ -21,11 +21,15 @@ import {
  *
  * `@tuwaio/siwx-solana` and `@tuwaio/siwx-server` accept both for SIWX. The same type as `SolanaMessageFormat` of
  * `@tuwaio/orbit-solana`.
+ *
+ * @internal
  */
 export type SolanaMessageFormat = SharedSolanaMessageFormat;
 
 /**
  * Options of {@link createSolanaMessageSigner}.
+ *
+ * @internal
  */
 export interface SolanaMessageSignerOptions {
   /** How the wallet signs. Defaults to `'auto'`; see {@link SolanaMessageFormat}. */
@@ -42,6 +46,8 @@ export interface SolanaMessageSignerOptions {
  *
  * Every field may be missing or `null`, as in `useWallet()` before a wallet connects: the signer looks for a signing
  * capability only when it is called, and rejects when it finds none.
+ *
+ * @internal
  */
 export type SolanaSignerTarget = SolanaMessageSignerTarget;
 
@@ -68,6 +74,7 @@ export type SolanaSignerTarget = SolanaMessageSignerTarget;
  * `signMessage` returns neither bytes nor `{ signature }`, `... cannot sign version 1 off-chain messages.` or
  * `... signed a different off-chain message than requested.` for off-chain messages, and with the wallet's error when
  * the user rejects.
+ * @internal
  */
 export function createSolanaMessageSigner(
   target: SolanaSignerTarget,

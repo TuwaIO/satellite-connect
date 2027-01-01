@@ -22,12 +22,6 @@ Simulated wallet errors. `true` throws a `UserRejectedRequestError` from `viem`;
 
 Error thrown by `connect`.
 
-#### reconnect?
-
-> `optional` **reconnect?**: `boolean`
-
-Not used by the connector.
-
 #### signMessageError?
 
 > `optional` **signMessageError?**: `boolean` \| `Error`

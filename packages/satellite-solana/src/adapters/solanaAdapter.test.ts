@@ -1,9 +1,11 @@
 import { address as adr, decimalFixedPointToString, lamportsToSol } from '@solana/kit';
 import { ConnectorType, OrbitAdapter } from '@tuwaio/orbit-core';
 import * as orbitSolana from '@tuwaio/orbit-solana';
+import { createSatelliteConnectStore } from '@tuwaio/satellite-core';
 import type { UiWallet, UiWalletAccount } from '@wallet-standard/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ConnectorSolana, SolanaConnection } from '../types';
 import * as connectionUtils from '../utils/connectionUtils';
 import * as signerUtils from '../utils/signerUtils';
 import { satelliteSolanaAdapter } from './solanaAdapter';
@@ -214,6 +216,42 @@ describe('satelliteSolanaAdapter', () => {
     expect(await adapter.getLiveConnections?.()).toEqual([]);
   });
 
+  describe('a cluster without an RPC URL, such as localnet', () => {
+    const connectorType = `${OrbitAdapter.SOLANA}:phantom` as ConnectorType;
+    const noUrl = 'No RPC URL for the cluster "localnet": set it in rpcUrls.';
+
+    beforeEach(() => {
+      vi.mocked(orbitSolana.getAvailableSolanaConnectors).mockReturnValue([mockPhantomWallet]);
+      vi.mocked(orbitSolana.getRpcUrlForCluster).mockImplementationOnce(() => {
+        throw new Error(noUrl);
+      });
+      vi.mocked(connectionUtils.connect).mockResolvedValue({
+        uiWallet: mockPhantomWallet,
+        accounts: [{ address: 'PhantomSolanaAddress111111111111111111111' } as any],
+      });
+    });
+
+    it('is refused before the wallet is asked', async () => {
+      const adapter = satelliteSolanaAdapter(mockRpcUrls);
+
+      await expect(adapter.connect({ connectorType, chainId: 'localnet' })).rejects.toThrow(noUrl);
+
+      expect(connectionUtils.connect).not.toHaveBeenCalled();
+      expect(await adapter.getLiveConnections?.()).toEqual([]);
+    });
+
+    it('is told in connectionError of the store', async () => {
+      const store = createSatelliteConnectStore<ConnectorSolana, SolanaConnection>({
+        adapter: satelliteSolanaAdapter(mockRpcUrls),
+      });
+
+      await store.getState().connect({ connectorType, chainId: 'localnet' });
+
+      expect(store.getState()).toMatchObject({ connecting: false, activeConnection: undefined });
+      expect(JSON.stringify(store.getState().connectionError)).toContain('No RPC URL for the cluster');
+    });
+  });
+
   it('updates active wallet on checkAndSwitchNetwork', async () => {
     const updateActiveWallet = vi.fn();
     const adapter = satelliteSolanaAdapter(mockRpcUrls);
@@ -328,6 +366,21 @@ describe('satelliteSolanaAdapter', () => {
     expect(await adapter.getAvatar?.('alex.sol')).toBe('https://avatar.png');
   });
 
+  // The SNS lookups send the address or the domain to Bonfida: the app's choice, off unless it says so
+  it('asks orbit for SNS names and pictures only with snsName and snsAvatar', async () => {
+    const plain = satelliteSolanaAdapter(mockRpcUrls);
+    await plain.getName?.('address');
+    await plain.getAvatar?.('alex.sol');
+    expect(orbitSolana.getSolanaAddressName).toHaveBeenLastCalledWith('address', { snsName: false });
+    expect(orbitSolana.getSolanaAddressAvatar).toHaveBeenLastCalledWith('alex.sol', { snsAvatar: false });
+
+    const looking = satelliteSolanaAdapter({ ...mockRpcUrls, snsName: true, snsAvatar: true });
+    await looking.getName?.('address');
+    await looking.getAvatar?.('alex.sol');
+    expect(orbitSolana.getSolanaAddressName).toHaveBeenLastCalledWith('address', { snsName: true });
+    expect(orbitSolana.getSolanaAddressAvatar).toHaveBeenLastCalledWith('alex.sol', { snsAvatar: true });
+  });
+
   it('switches connection to specified connector type', async () => {
     vi.mocked(orbitSolana.getAvailableSolanaConnectors).mockReturnValue([mockPhantomWallet]);
     const adapter = satelliteSolanaAdapter(mockRpcUrls);
@@ -360,5 +413,34 @@ describe('satelliteSolanaAdapter', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith();
     expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('scopes checkAndSwitchNetwork updateActiveWallet payload with connectorType when provided', async () => {
+    vi.mocked(orbitSolana.getAvailableSolanaConnectors).mockReturnValue([mockPhantomWallet]);
+    vi.mocked(connectionUtils.connect).mockResolvedValue({
+      uiWallet: mockPhantomWallet,
+      accounts: [{ address: 'PhantomSolanaAddress111111111111111111111' } as any],
+    });
+    vi.mocked(orbitSolana.getRpcUrlForCluster).mockReturnValue('https://api.devnet.solana.com');
+
+    const adapter = satelliteSolanaAdapter(mockRpcUrls);
+    const phantomType = `${OrbitAdapter.SOLANA}:phantom` as ConnectorType;
+    await adapter.connect({ connectorType: phantomType, chainId: 'mainnet' });
+
+    const updateActiveWallet = vi.fn();
+    await adapter.checkAndSwitchNetwork('solana:devnet', 'mainnet', updateActiveWallet, phantomType);
+
+    expect(updateActiveWallet).toHaveBeenCalledWith({
+      connectorType: phantomType,
+      chainId: 'devnet',
+      rpcURL: 'https://api.devnet.solana.com',
+    });
+
+    const live = await adapter.getLiveConnections?.();
+    expect(live?.[0]).toMatchObject({
+      connectorType: phantomType,
+      chainId: 'devnet',
+      rpcURL: 'https://api.devnet.solana.com',
+    });
   });
 });

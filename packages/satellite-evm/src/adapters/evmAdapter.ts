@@ -19,6 +19,36 @@ import { Chain, mainnet } from 'viem/chains';
 
 import { ConnectorEVM, EVMConnection } from '../types';
 import { checkIsWalletAddressContract } from '../utils/checkIsWalletAddressContract';
+import { checksummed } from '../utils/checksummed';
+
+function isSwitchNetworkRejection(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current !== null && current !== undefined && !seen.has(current)) {
+    seen.add(current);
+    if (typeof current === 'object') {
+      const candidate = current as { code?: unknown; name?: unknown; message?: unknown; cause?: unknown };
+      if (candidate.code === 4001 || candidate.name === 'UserRejectedRequestError') return true;
+      if (typeof candidate.message === 'string' && /user rejected|rejected the request/i.test(candidate.message)) {
+        return true;
+      }
+      current = candidate.cause;
+      continue;
+    }
+    break;
+  }
+  return false;
+}
+
+/** Options of {@link satelliteEVMAdapter}: the lookups to third parties it may make, each off by default. */
+export interface SatelliteEVMAdapterOptions {
+  /**
+   * Let `getAvatar` look the avatar of an ENS name up (`getAvatar` of `@tuwaio/orbit-evm` with `ensAvatar`): viem
+   * reads its record over the mainnet RPC, then fetches what the record points to from any host it names, and whoever
+   * shows the image loads it from the host of its URL. Off by default, and then `getAvatar` returns `null`.
+   */
+  ensAvatar?: boolean;
+}
 
 /**
  * Creates the EVM adapter for the Satellite Connect store (`createSatelliteConnectStore` from `@tuwaio/satellite-core`
@@ -29,8 +59,8 @@ import { checkIsWalletAddressContract } from '../utils/checkIsWalletAddressContr
  *   wagmi's `watchConnectors`: when wagmi adds the installed EIP-6963 wallets while a config created with `ssr: true`
  *   is hydrated, when a wallet announces itself later, and when other code changes the connectors. It subscribes to the
  *   connectors store of `config` until the returned function is called.
- * - `connect` runs wagmi's `connect` with the requested chain and returns an {@link EVMConnection}: the account (the
- *   zero address if wagmi reports none), the chain (`1` if unknown), the first default RPC URL of the chain, the
+ * - `connect` runs wagmi's `connect` with the requested chain and returns an {@link EVMConnection}: the account by
+ *   EIP-55 (the zero address if wagmi reports none), the chain (`1` if unknown), the first default RPC URL of the chain, the
  *   connector icon and a `signMessage` that signs with wagmi's `signMessage`. An injected wallet shows its connect
  *   prompt (wagmi requests `wallet_requestPermissions`, then `eth_requestAccounts`). A wallet that wagmi already holds
  *   in this page (an earlier store on the same config connected it, or `WagmiProvider` restored it) is taken over
@@ -58,13 +88,15 @@ import { checkIsWalletAddressContract } from '../utils/checkIsWalletAddressContr
  *   `config`), or of the connected chain when `chainId` is omitted. It returns `undefined` when the chain has no
  *   explorer.
  * - `getName`, `getAvatar` and `getAddress` resolve ENS names on Ethereum Mainnet with `@tuwaio/orbit-evm`, which
- *   caches the results in memory.
+ *   caches the results in memory. `getAvatar` looks an avatar up only with `ensAvatar` (its record can point at any
+ *   host) and otherwise returns `null`.
  * - `checkIsContractAddress` is {@link checkIsWalletAddressContract}; `getSafeConnectorChainId` returns the chain of
  *   the `Safe` connector; `switchConnection` runs wagmi's `switchConnection`.
  *
  * @param config - The wagmi config of the app.
  * @param chains - The app chains. ENS lookups use the Ethereum Mainnet entry of this list (its default RPC URL), or
  * viem's `mainnet` when it is missing.
+ * @param options - The lookups to allow: {@link SatelliteEVMAdapterOptions}.
  * @returns The EVM adapter.
  * @throws {Error} `Satellite EVM adapter requires a wagmi config object.` when `config` is missing.
  *
@@ -87,7 +119,9 @@ import { checkIsWalletAddressContract } from '../utils/checkIsWalletAddressContr
 export function satelliteEVMAdapter(
   config: Config,
   chains: readonly [Chain, ...Chain[]],
+  options: SatelliteEVMAdapterOptions = {},
 ): SatelliteAdapter<ConnectorEVM, EVMConnection> {
+  const ensAvatar = options.ensAvatar === true;
   if (!config) throw new Error('Satellite EVM adapter requires a wagmi config object.');
 
   const connectorTypeOf = (connector: ConnectorEVM) => getConnectorTypeFromName(OrbitAdapter.EVM, connector.name);
@@ -108,13 +142,37 @@ export function satelliteEVMAdapter(
 
   // The current wagmi connection of `connector` as a Satellite connection
   const currentConnection = (connectorType: ConnectorType, connector: ConnectorEVM): EVMConnection => {
+    // Prefer this connector's own entry in config.state.connections over global getConnection(config)
+    // so a concurrent wallet switch cannot mix another connector's address or chainId into this record.
+    const ownConnection = connector.uid ? config.state?.connections?.get(connector.uid) : undefined;
+    if (ownConnection) {
+      const rpcURL =
+        chains.find(({ id }) => id === ownConnection.chainId)?.rpcUrls?.default?.http?.[0] ??
+        getChains(config)?.find(({ id }) => id === ownConnection.chainId)?.rpcUrls?.default?.http?.[0] ??
+        mainnet.rpcUrls.default.http[0];
+      return {
+        connectorType,
+        address: checksummed(ownConnection.accounts[0]) ?? zeroAddress,
+        chainId: ownConnection.chainId ?? mainnet.id,
+        rpcURL,
+        isConnected: true,
+        isContractAddress: false,
+        icon: connector?.icon?.trim(),
+        connector,
+        // Of this connector, not wagmi's current one: another wallet that answers while this one is asked to sign changes that
+        signMessage: (message: string) => signMessage(config, { message, connector }),
+      };
+    }
+
     const account = getConnection(config);
+    const matchesConnector = !account?.connector?.uid || !connector.uid || account.connector.uid === connector.uid;
     return {
       connectorType,
-      address: account.address ?? zeroAddress,
-      chainId: account.chainId ?? mainnet.id,
-      rpcURL: account.chain?.rpcUrls.default.http[0] ?? mainnet.rpcUrls.default.http[0],
-      isConnected: account.isConnected,
+      address: checksummed(matchesConnector ? account?.address : undefined) ?? zeroAddress,
+      chainId: (matchesConnector ? account?.chainId : undefined) ?? mainnet.id,
+      rpcURL:
+        (matchesConnector ? account?.chain?.rpcUrls.default.http[0] : undefined) ?? mainnet.rpcUrls.default.http[0],
+      isConnected: matchesConnector ? Boolean(account?.isConnected) : false,
       isContractAddress: false,
       icon: connector?.icon?.trim(),
       connector,
@@ -131,7 +189,8 @@ export function satelliteEVMAdapter(
     chainId: number | string,
   ) => {
     if (config.state.current !== connector.uid) await switchConnection(config, { connector });
-    if (Number(chainId) && getConnection(config).chainId !== Number(chainId)) {
+    const ownChainId = config.state?.connections?.get(connector.uid)?.chainId ?? getConnection(config).chainId;
+    if (Number(chainId) && ownChainId !== Number(chainId)) {
       await switchChain(config, { chainId: Number(chainId), connector }).catch(() => undefined);
     }
     ownConnectorUids.add(connector.uid);
@@ -195,7 +254,7 @@ export function satelliteEVMAdapter(
         const chain = getChains(config).find(({ id }) => id === chainId);
         return {
           connectorType: connectorTypeOf(connector),
-          address: accounts[0] ?? zeroAddress,
+          address: checksummed(accounts[0]) ?? zeroAddress,
           chainId,
           rpcURL: chain?.rpcUrls.default.http[0] ?? mainnet.rpcUrls.default.http[0],
           isConnected: true,
@@ -253,8 +312,65 @@ export function satelliteEVMAdapter(
     /**
      * Switches the connected connector to specified network
      * @param chainId - Target chain ID to switch to
+     * @param currentChainId - Current chain ID of the target connection, if known
+     * @param updateActiveWallet - Optional store patch callback
+     * @param connectorType - Specific EVM connector to switch instead of wagmi's global active connector
      */
-    checkAndSwitchNetwork: async (chainId) => await checkAndSwitchChain(Number(chainId), config),
+    checkAndSwitchNetwork: async (chainId, currentChainId, updateActiveWallet, connectorType) => {
+      const targetChainId = Number(chainId);
+      if (!connectorType) {
+        await checkAndSwitchChain(targetChainId, config);
+        return;
+      }
+
+      const connector = findConnector(connectorType);
+      if (!connector) {
+        throw new Error(`Cannot find connector with type: ${connectorType}`);
+      }
+
+      // Resolve the target connector's own chain rather than wagmi's global active connection
+      // so multi-wallet network switches always act on the requested connector.
+      const ownConnection = connector.uid ? config.state?.connections?.get(connector.uid) : undefined;
+      const globalConnection = getConnection(config);
+      const globalMatchesConnector =
+        Boolean(globalConnection?.connector) &&
+        (connector.uid && globalConnection.connector?.uid
+          ? globalConnection.connector.uid === connector.uid
+          : globalConnection.connector === connector ||
+            (Boolean(globalConnection.connector?.name) &&
+              connectorTypeOf(globalConnection.connector as ConnectorEVM) === connectorType));
+      const activeChainId =
+        ownConnection?.chainId ??
+        (globalMatchesConnector ? globalConnection.chainId : undefined) ??
+        (currentChainId !== undefined ? Number(currentChainId) : undefined);
+
+      if (activeChainId === targetChainId) {
+        return;
+      }
+
+      try {
+        const switched = await switchChain(config, { chainId: targetChainId, connector });
+        if (updateActiveWallet) {
+          const resolvedChainId = switched?.id ?? targetChainId;
+          const resolvedChain =
+            switched ??
+            chains.find(({ id }) => id === resolvedChainId) ??
+            getChains(config)?.find(({ id }) => id === resolvedChainId);
+          const rpcURL = resolvedChain?.rpcUrls?.default?.http?.[0];
+          updateActiveWallet({
+            connectorType,
+            chainId: resolvedChainId,
+            ...(rpcURL ? { rpcURL } : {}),
+          });
+        }
+      } catch (error) {
+        if (isSwitchNetworkRejection(error)) {
+          throw new Error('User rejected the request to switch network.', { cause: error });
+        }
+        console.error('Failed to switch network:', error);
+        throw new Error('An error occurred while switching the network.', { cause: error });
+      }
+    },
 
     getBalance: async (address, chainId) => {
       const balance = await getBalance(config, { address: address as Address, chainId: Number(chainId) });
@@ -287,11 +403,11 @@ export function satelliteEVMAdapter(
     getName: (address: string) => getName(address as `0x${string}`, chains),
 
     /**
-     * Retrieves avatar for ENS name
+     * Retrieves avatar for ENS name, with `ensAvatar` only
      * @param name - ENS name to get avatar for
-     * @returns Avatar URL if available, null otherwise
+     * @returns Avatar URL if available, null otherwise (always without `ensAvatar`)
      */
-    getAvatar: (name: string) => getAvatar(name, chains),
+    getAvatar: (name: string) => getAvatar(name, chains, { ensAvatar }),
 
     /**
      * Resolves ENS name to address

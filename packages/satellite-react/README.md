@@ -21,11 +21,11 @@
 
 The package has three entry points. Install the peer dependencies of the ones you import:
 
-| Import path                      | Provides                                                               | Peer dependencies to install                                                                             |
-| -------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `@tuwaio/satellite-react`        | `SatelliteConnectProvider`, `useSatelliteConnectStore`, context, types | `@tuwaio/satellite-core` (>=0.7), `react` (>=19.2.3), `zustand` (5.x)                                    |
-| `@tuwaio/satellite-react/evm`    | `EVMConnectorsWatcher`                                                 | Also `@tuwaio/satellite-evm` (>=0.7), `@wagmi/core` (3.x) and `@tuwaio/orbit-core` (>=0.4)               |
-| `@tuwaio/satellite-react/solana` | `SolanaConnectorsWatcher`                                              | Also `@tuwaio/satellite-solana` (>=0.7), `@wallet-standard/react` (1.x) and `@tuwaio/orbit-core` (>=0.4) |
+| Import path                      | Provides                                                               | Peer dependencies to install                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `@tuwaio/satellite-react`        | `SatelliteConnectProvider`, `useSatelliteConnectStore`, context, types | `@tuwaio/satellite-core` (^1.0.0), `react` (>=19.2.3), `zustand` (5.x)                                      |
+| `@tuwaio/satellite-react/evm`    | `EVMConnectorsWatcher`                                                 | Also `@tuwaio/satellite-evm` (^1.0.0), `@wagmi/core` (3.x) and `@tuwaio/orbit-core` (^1.0.0)               |
+| `@tuwaio/satellite-react/solana` | `SolanaConnectorsWatcher`                                              | Also `@tuwaio/satellite-solana` (^1.0.0), `@wallet-standard/react` (1.x) and `@tuwaio/orbit-core` (^1.0.0) |
 
 The `/evm` and `/solana` peer dependencies are optional, so an EVM-only app does not install Solana packages. The chain packages bring their own peer dependencies, and `@tuwaio/satellite-core` needs `@tuwaio/orbit-core` and `immer`:
 
@@ -38,6 +38,9 @@ pnpm add @tuwaio/satellite-evm @tuwaio/orbit-evm @wagmi/core viem
 
 # @tuwaio/satellite-react/solana
 pnpm add @tuwaio/satellite-solana @tuwaio/orbit-solana @solana/kit @wallet-standard/react @wallet-standard/base @wallet-standard/features @wallet-standard/ui @wallet-standard/ui-registry @wallet-standard/app @wallet-standard/ui-core react-dom
+
+# The SIWX session of the example below: leave it out in an app without sign-in
+pnpm add @tuwaio/siwx-react @tuwaio/siwx-core
 ```
 
 ---
@@ -99,7 +102,7 @@ The provider's store saves the last connection and the recently connected wallet
 
 ## 📚 API Reference
 
-Every export, with signatures and types generated from the source, is documented at **[satellite.docs.tuwa.io/packages/satellite-react](https://satellite.docs.tuwa.io/packages/satellite-react)**.
+Every public export, with signatures and types generated from the source, is documented at **[satellite.docs.tuwa.io/packages/satellite-react](https://satellite.docs.tuwa.io/packages/satellite-react)**. An export that is not listed there is internal to the TUWA packages and can change in a minor version.
 
 ## 📄 License
 
