@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.0.0](https://github.com/TuwaIO/satellite-connect/compare/satellite-core-v0.12.1...satellite-core-v1.0.0) (2027-01-01)
+
+
+### Features
+
+* **satellite-core:** export isUserRejection ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-evm:** look up ENS avatars only with the ensAvatar option ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-solana:** add a view-only wallet for development and support ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-solana:** look up SNS names and pictures only with the snsName and snsAvatar options ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+
+
+### Bug Fixes
+
+* **satellite-core:** do not bring back a wallet that was disconnected meanwhile ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-core:** return no adapter for a chain family without one ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-core:** save the account a wallet has moved to ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-evm:** disconnect a wallet that has left while another one stays connected ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-evm:** sign and switch the network with the wallet that was asked ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-evm:** the deprecated siwe option is gone, siwx takes its place ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-evm:** write the address of a connection as EIP-55 has it ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-solana:** disconnect a wallet that has disappeared ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-solana:** end a balance request that has no answer after 30 seconds ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-solana:** refuse localnet without a URL before the wallet is asked ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+* **satellite-solana:** set an upper bound for the @solana/kit peer ([51f1e06](https://github.com/TuwaIO/satellite-connect/commit/51f1e0677451e82f062df28c41b62cc353119db3))
+
 ## [0.12.1](https://github.com/TuwaIO/satellite-connect/compare/satellite-core-v0.12.0...satellite-core-v0.12.1) (2026-11-17)
 
 
