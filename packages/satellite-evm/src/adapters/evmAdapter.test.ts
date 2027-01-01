@@ -76,7 +76,7 @@ describe('satelliteEVMAdapter', () => {
     vi.mocked(wagmiCore.getConnectors).mockReturnValue([mockMetaMaskConnector]);
     vi.mocked(wagmiCore.connect).mockResolvedValue({} as any);
     vi.mocked(wagmiCore.getConnection).mockReturnValue({
-      address: '0x1234567890123456789012345678901234567890',
+      address: '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed',
       chainId: 1,
       isConnected: true,
       chain: {
@@ -98,7 +98,7 @@ describe('satelliteEVMAdapter', () => {
       connector: mockMetaMaskConnector,
       chainId: 1,
     });
-    expect(connection.address).toBe('0x1234567890123456789012345678901234567890');
+    expect(connection.address).toBe('0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed');
     expect(connection.isConnected).toBe(true);
     expect(connection.rpcURL).toBe('https://eth.llamarpc.com');
   });
@@ -233,6 +233,27 @@ describe('satelliteEVMAdapter', () => {
     expect(connection).toMatchObject({ address: '0xAbc', chainId: 1, isConnected: true });
   });
 
+  it('does not ask a wallet to move to the chain it is on, whatever chain the current wallet of wagmi is on', async () => {
+    const metaMask = { ...mockMetaMaskConnector, uid: 'metamask-uid' } as unknown as WagmiConnector;
+    vi.mocked(wagmiCore.getConnectors).mockReturnValue([metaMask]);
+    // Another wallet became the current one of wagmi meanwhile
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({ address: '0xDef', chainId: 8453, isConnected: true } as any);
+    const config = {
+      state: {
+        connections: new Map([[metaMask.uid, { connector: metaMask, accounts: ['0xAbc'], chainId: 1 }]]),
+        current: 'other-uid',
+      },
+    } as unknown as Config;
+
+    const connection = await satelliteEVMAdapter(config, mockChains).connect({
+      connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+      chainId: 1,
+    });
+
+    expect(wagmiCore.switchChain).not.toHaveBeenCalled();
+    expect(connection).toMatchObject({ address: '0xAbc', chainId: 1 });
+  });
+
   it('reconnects a wallet that still authorizes the app without asking it for accounts', async () => {
     const getAccounts = vi.fn().mockResolvedValue(['0x1234567890123456789012345678901234567890']);
     const metaMask = { ...mockMetaMaskConnector, uid: 'metamask-uid', getAccounts } as unknown as WagmiConnector;
@@ -354,6 +375,15 @@ describe('satelliteEVMAdapter', () => {
     expect(await adapter.getAddress?.('vitalik.eth')).toBe('0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045');
   });
 
+  // An avatar record can point at any host, which viem fetches: the lookup is the app's choice, off unless it says so
+  it('asks orbit for an ENS avatar only with ensAvatar', async () => {
+    await satelliteEVMAdapter(mockConfig, mockChains).getAvatar?.('vitalik.eth');
+    expect(orbitEvm.getAvatar).toHaveBeenLastCalledWith('vitalik.eth', mockChains, { ensAvatar: false });
+
+    await satelliteEVMAdapter(mockConfig, mockChains, { ensAvatar: true }).getAvatar?.('vitalik.eth');
+    expect(orbitEvm.getAvatar).toHaveBeenLastCalledWith('vitalik.eth', mockChains, { ensAvatar: true });
+  });
+
   it('checks contract address via checkIsWalletAddressContract', async () => {
     vi.mocked(wagmiCore.getChains).mockReturnValue(mockChains);
     vi.mocked(contractUtils.checkIsWalletAddressContract).mockResolvedValue(true);
@@ -416,5 +446,141 @@ describe('satelliteEVMAdapter', () => {
     wagmiOnChange([mockMetaMaskConnector], []);
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith();
+  });
+
+  it('reads the target connector account and chain from config.state.connections instead of global getConnection', async () => {
+    const metaMask = { ...mockMetaMaskConnector, uid: 'metamask-uid' } as unknown as WagmiConnector;
+    const rabby = { name: 'Rabby Wallet', uid: 'rabby-uid' } as unknown as WagmiConnector;
+    vi.mocked(wagmiCore.getConnectors).mockReturnValue([metaMask, rabby]);
+
+    // Global wagmi active connection points to Rabby while MetaMask's own connection holds a different address & chain
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: '0x2222222222222222222222222222222222222222',
+      chainId: 8453,
+      isConnected: true,
+      connector: rabby,
+      chain: { rpcUrls: { default: { http: ['https://base.rpc.example'] } } },
+    } as any);
+    vi.mocked(wagmiCore.getChains).mockReturnValue([
+      { id: 10, rpcUrls: { default: { http: ['https://optimism.rpc.example'] } } },
+      { id: 8453, rpcUrls: { default: { http: ['https://base.rpc.example'] } } },
+    ] as unknown as ReturnType<typeof wagmiCore.getChains>);
+
+    const config = {
+      state: {
+        connections: new Map([
+          [rabby.uid, { connector: rabby, accounts: ['0x2222222222222222222222222222222222222222'], chainId: 8453 }],
+        ]),
+        current: rabby.uid,
+      },
+    } as unknown as Config;
+
+    vi.mocked(wagmiCore.connect).mockImplementationOnce(async (_cfg, params) => {
+      const conn = params.connector as WagmiConnector;
+      config.state.connections.set(conn.uid, {
+        connector: conn,
+        accounts: ['0x1111111111111111111111111111111111111111'],
+        chainId: 10,
+      });
+      return {} as any;
+    });
+
+    const adapter = satelliteEVMAdapter(config, mockChains);
+    const connection = await adapter.connect({
+      connectorType: `${OrbitAdapter.EVM}:metamask` as ConnectorType,
+      chainId: 10,
+    });
+
+    expect(connection.connectorType).toBe(`${OrbitAdapter.EVM}:metamask`);
+    expect(connection.address).toBe('0x1111111111111111111111111111111111111111');
+    expect(connection.chainId).toBe(10);
+    expect(connection.rpcURL).toBe('https://optimism.rpc.example');
+  });
+
+  it('switches the specific target connector when connectorType is passed to checkAndSwitchNetwork', async () => {
+    const metaMask = { ...mockMetaMaskConnector, uid: 'metamask-uid' } as unknown as WagmiConnector;
+    const rabby = { name: 'Rabby Wallet', uid: 'rabby-uid' } as unknown as WagmiConnector;
+    vi.mocked(wagmiCore.getConnectors).mockReturnValue([metaMask, rabby]);
+
+    // Global active wagmi connection is Rabby on chain 8453, while MetaMask is on chain 1
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({
+      address: '0x2222222222222222222222222222222222222222',
+      chainId: 8453,
+      isConnected: true,
+      connector: rabby,
+    } as any);
+    vi.mocked(wagmiCore.switchChain).mockResolvedValueOnce({
+      id: 10,
+      rpcUrls: { default: { http: ['https://optimism.rpc.example'] } },
+    } as any);
+
+    const config = {
+      state: {
+        connections: new Map([
+          [metaMask.uid, { connector: metaMask, accounts: ['0x1111111111111111111111111111111111111111'], chainId: 1 }],
+          [rabby.uid, { connector: rabby, accounts: ['0x2222222222222222222222222222222222222222'], chainId: 8453 }],
+        ]),
+        current: rabby.uid,
+      },
+    } as unknown as Config;
+
+    const updateActiveWallet = vi.fn();
+    const adapter = satelliteEVMAdapter(config, mockChains);
+    await adapter.checkAndSwitchNetwork(10, 1, updateActiveWallet, `${OrbitAdapter.EVM}:metamask` as ConnectorType);
+
+    expect(orbitEvm.checkAndSwitchChain).not.toHaveBeenCalled();
+    expect(wagmiCore.switchChain).toHaveBeenCalledWith(config, { chainId: 10, connector: metaMask });
+    expect(updateActiveWallet).toHaveBeenCalledWith({
+      connectorType: `${OrbitAdapter.EVM}:metamask`,
+      chainId: 10,
+      rpcURL: 'https://optimism.rpc.example',
+    });
+
+    // No-op when the target connector is already on the requested chain
+    vi.mocked(wagmiCore.switchChain).mockClear();
+    await adapter.checkAndSwitchNetwork(1, 1, updateActiveWallet, `${OrbitAdapter.EVM}:metamask` as ConnectorType);
+    expect(wagmiCore.switchChain).not.toHaveBeenCalled();
+  });
+
+  it('goes by the chain the wallet is on, not by the one the store last heard of', async () => {
+    const metaMask = { ...mockMetaMaskConnector, uid: 'metamask-uid' } as unknown as WagmiConnector;
+    vi.mocked(wagmiCore.getConnectors).mockReturnValue([metaMask]);
+    vi.mocked(wagmiCore.getConnection).mockReturnValue({ chainId: 8453, isConnected: true } as any);
+    vi.mocked(wagmiCore.switchChain).mockResolvedValue({ id: 1 } as any);
+    const config = {
+      state: {
+        connections: new Map([[metaMask.uid, { connector: metaMask, accounts: ['0xAbc'], chainId: 10 }]]),
+        current: 'other-uid',
+      },
+    } as unknown as Config;
+    const adapter = satelliteEVMAdapter(config, mockChains);
+    const metaMaskType = `${OrbitAdapter.EVM}:metamask` as ConnectorType;
+
+    // The store says 1, and the wallet has moved to 10 since
+    await adapter.checkAndSwitchNetwork(10, 1, undefined, metaMaskType);
+    expect(wagmiCore.switchChain).not.toHaveBeenCalled();
+
+    await adapter.checkAndSwitchNetwork(1, 1, undefined, metaMaskType);
+    expect(wagmiCore.switchChain).toHaveBeenCalledExactlyOnceWith(config, { chainId: 1, connector: metaMask });
+  });
+
+  it('normalizes user rejection when targeted checkAndSwitchNetwork rejects', async () => {
+    const metaMask = { ...mockMetaMaskConnector, uid: 'metamask-uid' } as unknown as WagmiConnector;
+    vi.mocked(wagmiCore.getConnectors).mockReturnValue([metaMask]);
+    vi.mocked(wagmiCore.switchChain).mockRejectedValueOnce({ code: 4001, message: 'User rejected' });
+
+    const config = {
+      state: {
+        connections: new Map([
+          [metaMask.uid, { connector: metaMask, accounts: ['0x1111111111111111111111111111111111111111'], chainId: 1 }],
+        ]),
+        current: metaMask.uid,
+      },
+    } as unknown as Config;
+
+    const adapter = satelliteEVMAdapter(config, mockChains);
+    await expect(
+      adapter.checkAndSwitchNetwork(10, 1, undefined, `${OrbitAdapter.EVM}:metamask` as ConnectorType),
+    ).rejects.toThrow('User rejected the request to switch network.');
   });
 });

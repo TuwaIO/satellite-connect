@@ -9,9 +9,9 @@
 
 ## 🏛️ Core Capabilities
 
-- **Adapter:** `satelliteEVMAdapter(wagmiConfig, chains)` connects the connectors of your wagmi config (injected wallets found through EIP-6963, WalletConnect, Safe, Coinbase…) by connector type, such as `"evm:metamask"`. It asks the wallet to switch chains, reads native balances, builds block explorer links (`undefined` when the chain has no explorer), resolves ENS names and avatars on Ethereum Mainnet, and checks whether the account is a smart contract.
+- **Adapter:** `satelliteEVMAdapter(wagmiConfig, chains)` connects the connectors of your wagmi config (injected wallets found through EIP-6963, WalletConnect, Safe, Coinbase…) by connector type, such as `"evm:metamask"`. It asks the wallet to switch chains, reads native balances, builds block explorer links (`undefined` when the chain has no explorer), resolves ENS names on Ethereum Mainnet, and checks whether the account is a smart contract. ENS avatars are looked up only with `satelliteEVMAdapter(wagmiConfig, chains, { ensAvatar: true })`, as an avatar record can point at any host; without it `getAvatar` sends nothing and returns `null`.
 - **Restore without a prompt:** after a page load the store restores the last wallet with the adapter's `reconnect`: a wallet that still authorizes the site (`eth_accounts` of an injected wallet) is connected again without a prompt, on the chain it was saved with; a locked wallet, or one in which the site was disconnected, is left alone until the user connects it. A wallet that wagmi already holds in the page (connected through an earlier store on the same config, or restored by `WagmiProvider`) is taken over without a prompt, on restore and on `connect`; any other wallet shows its connect prompt when the user picks it (wagmi asks injected wallets for `wallet_requestPermissions`, which shows MetaMask's account picker). Disconnecting without a connection closes only the live wagmi connections that the adapter opened, never a connector without a connection or a connection opened by other code: wagmi's injected connector sends `wallet_revokePermissions` on every disconnect, and MetaMask revokes the site's permission for every tab of the origin.
-- **Watcher:** `createEVMConnectionsWatcher` subscribes to wagmi's `watchConnections` and copies account and chain changes made in the wallet into the store; it disconnects the store when the wallet disconnects. With a SIWX session it also disconnects when the sign-in is rejected or fails, or when the wallet switches to another account or chain than the session. Pass the store's `getState`, and the watcher reads the current state on every event. React apps use `EVMConnectorsWatcher` from [`@tuwaio/satellite-react/evm`](https://satellite.docs.tuwa.io/packages/satellite-react) instead.
+- **Watcher:** `createEVMConnectionsWatcher` subscribes to wagmi's `watchConnections` and copies account and chain changes made in the wallet into the store; a wallet that disconnects is removed from the store, and another connected one becomes active. With a SIWX session it also disconnects when the sign-in is rejected or fails, or when the wallet switches to another account or chain than the session. Pass the store's `getState`, and the watcher reads the current state on every event. React apps use `EVMConnectorsWatcher` from [`@tuwaio/satellite-react/evm`](https://satellite.docs.tuwa.io/packages/satellite-react) instead.
 - **Contract accounts:** `checkIsWalletAddressContract` reads the account's code on the requested chain and caches the result in memory per chain and address.
 - **wagmi config helpers:** `createDefaultTransports(chains)` creates a transport for every chain over the default RPC URLs of its definition, the next one when one does not answer; `safeSdkOptions` are the options for the `safe` connector of `@wagmi/connectors`, with anchored Safe{Wallet} origins; `impersonated()` is a development connector that acts as a wallet for the address saved in `localStorage` and forwards requests to your node.
 
@@ -20,11 +20,11 @@
 ## 💾 Installation
 
 ```bash
-pnpm add @tuwaio/satellite-evm @tuwaio/satellite-core @tuwaio/orbit-core @tuwaio/orbit-evm @wagmi/core viem zustand immer
+pnpm add @tuwaio/satellite-evm @tuwaio/satellite-core @tuwaio/orbit-core @tuwaio/orbit-evm @wagmi/core @wagmi/connectors viem zustand immer
 ```
 
 > [!IMPORTANT]
-> `@tuwaio/satellite-core` (>=0.7), `@tuwaio/orbit-core` (>=0.5), `@tuwaio/orbit-evm` (>=0.3), `@wagmi/core` (3.x) and `viem` (2.x) are peer dependencies and must be installed alongside `@tuwaio/satellite-evm`. `zustand` and `immer` are the peer dependencies of `@tuwaio/satellite-core`. Add `@wagmi/connectors` if you use the `safe`, `walletConnect` or `coinbaseWallet` connectors.
+> `@tuwaio/satellite-core` (^1.0.0), `@tuwaio/orbit-core` (^1.0.0), `@tuwaio/orbit-evm` (^1.0.0), `@wagmi/core` (3.x) and `viem` (2.x, from 2.38) are peer dependencies and must be installed alongside `@tuwaio/satellite-evm`. `zustand` and `immer` are the peer dependencies of `@tuwaio/satellite-core`. `@wagmi/connectors` is for the `safe` connector of the example, and for `walletConnect` and `coinbaseWallet`: leave it out if you use none of them.
 
 ---
 
@@ -62,13 +62,13 @@ The package writes nothing to `localStorage`. The `impersonated` connector reads
 
 ## 🌐 External Services
 
-| Helper                                               | Host                                                                                                                           | Purpose                                                              |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| Adapter `getBalance`, `checkIsWalletAddressContract` | The wagmi transport of the chain                                                                                               | `eth_getBalance`, `eth_getCode`                                      |
-| Adapter `getName`, `getAvatar`, `getAddress`         | The default RPC URLs of `mainnet` in your `chains` (viem's `mainnet` definition when it is missing), not your wagmi transports | ENS resolution on Ethereum Mainnet                                   |
-| Adapter `getAvatar`                                  | The URL in the ENS `avatar` record, `ipfs.io` or `arweave.net` for IPFS and Arweave avatars                                    | Avatar metadata (viem's `getEnsAvatar`)                              |
-| `createDefaultTransports`                            | The default RPC URLs of each chain definition                                                                                  | Every RPC request of the wagmi config                                |
-| `impersonated`                                       | The default RPC URL of the chain                                                                                               | Every request except accounts and chain switching, including signing |
+| Helper                                               | Host                                                                                                                           | Purpose                                                                          |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Adapter `getBalance`, `checkIsWalletAddressContract` | The wagmi transport of the chain                                                                                               | `eth_getBalance`, `eth_getCode`                                                  |
+| Adapter `getName`, `getAddress`                      | The default RPC URLs of `mainnet` in your `chains` (viem's `mainnet` definition when it is missing), not your wagmi transports | ENS resolution on Ethereum Mainnet                                               |
+| Adapter `getAvatar`, with `ensAvatar: true` only     | The same mainnet RPC, then the URL in the ENS `avatar` record, `ipfs.io` or `arweave.net` for IPFS and Arweave avatars         | Avatar metadata (viem's `getEnsAvatar`); the image is loaded by whoever shows it |
+| `createDefaultTransports`                            | The default RPC URLs of each chain definition                                                                                  | Every RPC request of the wagmi config                                            |
+| `impersonated`                                       | The default RPC URL of the chain                                                                                               | Every request except accounts and chain switching, including signing             |
 
 The default RPC URLs of the chain definitions are public and rate-limited. Explorer links point to the `blockExplorers` of the chain definitions and are not requested by the package.
 
@@ -76,7 +76,7 @@ The default RPC URLs of the chain definitions are public and rate-limited. Explo
 
 ## 📚 API Reference
 
-Every export, with signatures and types generated from the source, is documented at **[satellite.docs.tuwa.io/packages/satellite-evm](https://satellite.docs.tuwa.io/packages/satellite-evm)**.
+Every public export, with signatures and types generated from the source, is documented at **[satellite.docs.tuwa.io/packages/satellite-evm](https://satellite.docs.tuwa.io/packages/satellite-evm)**. An export that is not listed there is internal to the TUWA packages and can change in a minor version.
 
 ## 📄 License
 

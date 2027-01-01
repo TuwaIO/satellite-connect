@@ -1,27 +1,6 @@
 import { BaseAdapter, ConnectorType, OrbitAdapter, OrbitGenericAdapter, TuwaErrorState } from '@tuwaio/orbit-core';
 
 /**
- * App metadata for creating wallet connectors, such as the wagmi `walletConnect` and `coinbaseWallet` connectors.
- * Satellite Connect does not read it; UI kits such as Nova Connect accept it to configure their connectors.
- */
-export type ConnectorsInitProps = {
-  /** Application name displayed in wallet interfaces */
-  appName: string;
-  /** Logo URL for Coinbase Wallet */
-  appLogoUrl?: string;
-  /** WalletConnect project ID (required for WalletConnect functionality) */
-  projectId?: string;
-  /** Logo for WalletConnect interface */
-  appLogo?: string;
-  /** Application description for WalletConnect */
-  description?: string;
-  /** Application URL for WalletConnect */
-  appUrl?: string;
-  /** Array of icon URLs for WalletConnect */
-  appIcons?: string[];
-};
-
-/**
  * A wallet connection in the Satellite Connect store, as returned by the `connect` method of an adapter.
  * Chain adapters extend it with their own fields (for example `EVMConnection` from `@tuwaio/satellite-evm` and
  * `SolanaConnection` from `@tuwaio/satellite-solana`). The store keeps connections in memory only; see
@@ -168,6 +147,7 @@ export type SatelliteAdapter<C, W extends BaseConnector = BaseConnector> = BaseA
    * @param chainId - Target chain.
    * @param currentChainId - Chain the connection is on now.
    * @param updateActiveConnector - Merges fields into the connection in the store.
+   * @param connectorType - Optional target connector type when switching a specific connection.
    * @returns Resolves when the switch is done.
    * @throws {Error} When the wallet rejects or cannot switch.
    */
@@ -175,6 +155,7 @@ export type SatelliteAdapter<C, W extends BaseConnector = BaseConnector> = BaseA
     chainId: string | number,
     currentChainId?: string | number,
     updateActiveConnector?: (connector: Partial<Connector<W>>) => void,
+    connectorType?: ConnectorType,
   ) => Promise<void>;
 
   /**
@@ -228,12 +209,10 @@ export type SatelliteAdapter<C, W extends BaseConnector = BaseConnector> = BaseA
  */
 export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> = {
   /**
-   * Returns the adapter for a chain family. With an array of adapters, the first one is returned (and a warning is
-   * logged) when none has this key; a single adapter is returned for any key. `connect` and `initializeAutoConnect`
-   * do not use this fallback.
+   * Returns the adapter for a chain family, never that of another one.
    *
    * @param adapterKey - Chain family.
-   * @returns The adapter, or `undefined` when the adapter array is empty.
+   * @returns The adapter, or `undefined` (and a warning in the console) when the store has none for this family.
    */
   getAdapter: (adapterKey: OrbitAdapter) => SatelliteAdapter<C, W> | undefined;
   /**
@@ -317,7 +296,8 @@ export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> =
    * Sets `connecting`, calls the adapter's `connect` and `checkIsContractAddress` (on the chain the wallet is connected
    * to; a failure of this check is logged, and `isContractAddress` stays as the adapter gave it), awaits
    * `callbackAfterConnected`, then saves the last connection (with that chain) and the recently connected
-   * list to `localStorage`. Errors (including errors thrown
+   * list to `localStorage`, unless the wallet was disconnected (also by the callback) or another connected wallet was
+   * made active meanwhile. Errors (including errors thrown
    * by `callbackAfterConnected`) are stored in `connectionError`. When no adapter of the connector's chain family (the
    * prefix of `connectorType`) is configured, no adapter is called and the error is
    * `No adapter found for connector type: <connectorType>`.
@@ -338,9 +318,14 @@ export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> =
   connect: (params: { connectorType: ConnectorType; chainId: number | string }) => Promise<void>;
   /**
    * Disconnects one wallet, or all wallets when `connectorType` is omitted. When the active wallet is disconnected
-   * and others remain, the first remaining one becomes active. When no connection remains, the last connection and
-   * the impersonated address are removed from `localStorage`; otherwise the active one is saved as the last
-   * connection. Calls made while a disconnect is running are ignored.
+   * and others remain, the first remaining one becomes active. The active one is then saved as the last connection in
+   * `localStorage`; when no wallet is active, the last connection is removed, and with the last wallet the impersonated
+   * address too. Calls made while a disconnect is running are ignored.
+   *
+   * With a gate (see `setConnectionGate`) the wallet that takes over is asked first. The wallet that was disconnected
+   * stays `activeConnection` until the answer, and `disconnecting` stays `true`. The wait ends without an answer when
+   * the active wallet changes in another way: with a `disconnect` of another wallet or of all of them, which goes ahead
+   * then, a `connect` or a `switchConnection`.
    *
    * @param connectorType - Connector to disconnect.
    * @returns Resolves when done; never rejects.
@@ -351,7 +336,8 @@ export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> =
    * connection, so it also closes the other connections the adapters opened in this page (errors are ignored). Clears
    * the connections and errors and removes the impersonated address from `localStorage`. The last connection is kept,
    * so `initializeAutoConnect` can restore it. Use it for an explicit "disconnect all", such as a logout:
-   * `initializeAutoConnect` does not call it.
+   * `initializeAutoConnect` does not call it. While it runs, a `disconnect` of one wallet, which the connection watchers
+   * call for each wallet that has left, makes no other wallet active and asks none to pass the gate.
    *
    * @returns Resolves when done.
    */
@@ -409,8 +395,8 @@ export type ISatelliteConnectStore<C, W extends BaseConnector = BaseConnector> =
   resetConnectionError: () => void;
   /**
    * Merges fields into the connection of `connector.connectorType`, or into the active connection when it is omitted.
-   * Does nothing when that connector is not connected. When the active connection gets a new `chainId`, the last
-   * connection in `localStorage` is updated. The connection watchers call it on wallet events.
+   * Does nothing when that connector is not connected. When the active connection gets an `address` or a `chainId`, the
+   * last connection in `localStorage` is updated. The connection watchers call it on wallet events.
    *
    * @param connector - Fields to merge.
    */

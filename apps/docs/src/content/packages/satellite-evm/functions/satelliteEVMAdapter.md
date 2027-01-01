@@ -1,8 +1,8 @@
 # satelliteEVMAdapter()
 
-> **satelliteEVMAdapter**(`config`, `chains`): [`SatelliteAdapter`](/packages/satellite-core/type-aliases/SatelliteAdapter.md)\<[`ConnectorEVM`](/packages/satellite-evm/type-aliases/ConnectorEVM.md), [`EVMConnection`](/packages/satellite-evm/interfaces/EVMConnection.md)\>
+> **satelliteEVMAdapter**(`config`, `chains`, `options?`): [`SatelliteAdapter`](/packages/satellite-core/type-aliases/SatelliteAdapter.md)\<[`ConnectorEVM`](/packages/satellite-evm/type-aliases/ConnectorEVM.md), [`EVMConnection`](/packages/satellite-evm/interfaces/EVMConnection.md)\>
 
-Defined in: [satellite-evm/src/adapters/evmAdapter.ts:87](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/adapters/evmAdapter.ts#L87)
+Defined in: [satellite-evm/src/adapters/evmAdapter.ts:119](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-evm/src/adapters/evmAdapter.ts#L119)
 
 Creates the EVM adapter for the Satellite Connect store (`createSatelliteConnectStore` from `@tuwaio/satellite-core`
 or `SatelliteConnectProvider` from `@tuwaio/satellite-react`). It implements `SatelliteAdapter` with `@wagmi/core`:
@@ -12,8 +12,8 @@ or `SatelliteConnectProvider` from `@tuwaio/satellite-react`). It implements `Sa
   wagmi's `watchConnectors`: when wagmi adds the installed EIP-6963 wallets while a config created with `ssr: true`
   is hydrated, when a wallet announces itself later, and when other code changes the connectors. It subscribes to the
   connectors store of `config` until the returned function is called.
-- `connect` runs wagmi's `connect` with the requested chain and returns an [EVMConnection](/packages/satellite-evm/interfaces/EVMConnection.md): the account (the
-  zero address if wagmi reports none), the chain (`1` if unknown), the first default RPC URL of the chain, the
+- `connect` runs wagmi's `connect` with the requested chain and returns an [EVMConnection](/packages/satellite-evm/interfaces/EVMConnection.md): the account by
+  EIP-55 (the zero address if wagmi reports none), the chain (`1` if unknown), the first default RPC URL of the chain, the
   connector icon and a `signMessage` that signs with wagmi's `signMessage`. An injected wallet shows its connect
   prompt (wagmi requests `wallet_requestPermissions`, then `eth_requestAccounts`). A wallet that wagmi already holds
   in this page (an earlier store on the same config connected it, or `WagmiProvider` restored it) is taken over
@@ -41,7 +41,8 @@ or `SatelliteConnectProvider` from `@tuwaio/satellite-react`). It implements `Sa
   `config`), or of the connected chain when `chainId` is omitted. It returns `undefined` when the chain has no
   explorer.
 - `getName`, `getAvatar` and `getAddress` resolve ENS names on Ethereum Mainnet with `@tuwaio/orbit-evm`, which
-  caches the results in memory.
+  caches the results in memory. `getAvatar` looks an avatar up only with `ensAvatar` (its record can point at any
+  host) and otherwise returns `null`.
 - `checkIsContractAddress` is [checkIsWalletAddressContract](/packages/satellite-evm/functions/checkIsWalletAddressContract.md); `getSafeConnectorChainId` returns the chain of
   the `Safe` connector; `switchConnection` runs wagmi's `switchConnection`.
 
@@ -59,6 +60,12 @@ readonly \[`Chain`, `Chain`\]
 
 The app chains. ENS lookups use the Ethereum Mainnet entry of this list (its default RPC URL), or
 viem's `mainnet` when it is missing.
+
+### options?
+
+[`SatelliteEVMAdapterOptions`](/packages/satellite-evm/interfaces/SatelliteEVMAdapterOptions.md) = `{}`
+
+The lookups to allow: [SatelliteEVMAdapterOptions](/packages/satellite-evm/interfaces/SatelliteEVMAdapterOptions.md).
 
 ## Returns
 

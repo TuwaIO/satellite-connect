@@ -4,10 +4,27 @@
   "private": false,
   "author": "Oleksandr Tkach",
   "license": "Apache-2.0",
-  "description": "L4 Solana package of Satellite Connect (TUWA): Wallet Standard adapter, connections watcher and message signer for Solana wallets, built on @solana/kit.",
+  "description": "L4 Solana package of Satellite Connect (TUWA): Wallet Standard adapter and connections watcher for Solana wallets, built on @solana/kit.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -48,19 +65,20 @@
     }
   ],
   "peerDependencies": {
-    "@solana/kit": ">=8.2",
-    "@tuwaio/orbit-core": ">=0.6.1",
-    "@tuwaio/orbit-solana": ">=0.8",
-    "@tuwaio/satellite-core": ">=0.7",
+    "@solana/kit": "^8.2.0",
+    "@tuwaio/orbit-core": "^1.0.0",
+    "@tuwaio/orbit-solana": "^1.0.0",
+    "@tuwaio/satellite-core": "^1.0.0",
+    "@wallet-standard/app": "1.x.x",
     "@wallet-standard/base": "1.1.x",
     "@wallet-standard/features": "1.1.x",
     "@wallet-standard/ui": "1.x.x",
-    "@wallet-standard/ui-registry": "1.x.x"
+    "@wallet-standard/ui-registry": "^1.1.0"
   },
   "devDependencies": {
-    "@solana/kit": "^8.6.0",
-    "@tuwaio/orbit-core": "^0.6.2",
-    "@tuwaio/orbit-solana": "^0.8.0",
+    "@solana/kit": "^8.7.0",
+    "@tuwaio/orbit-core": "^1.0.0",
+    "@tuwaio/orbit-solana": "^1.0.0",
     "@tuwaio/satellite-core": "workspace:^",
     "@wallet-standard/app": "^1.1.1",
     "@wallet-standard/base": "^1.1.1",
@@ -69,6 +87,6 @@
     "@wallet-standard/ui-registry": "^1.1.1",
     "tsup": "^9.0.0",
     "typescript": "6.0.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

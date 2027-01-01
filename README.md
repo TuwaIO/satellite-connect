@@ -15,7 +15,7 @@ Satellite Connect is built only on modern Web3 libraries: `@wagmi/core` and `vie
 
 ## 🏛️ Ecosystem Layer Architecture
 
-TUWA is built in stages. Satellite Connect sits in **Stage 2 (State & Connection)** next to [Pulsar](https://pulsar.docs.tuwa.io/), above [SIWX](https://siwx.docs.tuwa.io/) and [Orbit Utils](https://orbit.docs.tuwa.io/) (Stage 1) and below [Quasar](https://docs.tuwa.io/quasar) (Stage 3) and [Nova UI Kit](https://stories.tuwa.io/) (Stage 4). Nova Connect renders Satellite Connect's state as connect modals, Pulsar reads the last connection it saves, and its watchers keep the wallet in line with a SIWX session; all of them are optional.
+TUWA is built in stages. Satellite Connect sits in **Stage 2 (State & Connection)** next to [Pulsar](https://pulsar.docs.tuwa.io/), above [SIWX](https://siwx.docs.tuwa.io/) and [Orbit Utils](https://orbit.docs.tuwa.io/) (Stage 1) and below [TUWA Quasar](https://docs.tuwa.io/quasar) (Stage 3) and [Nova UI Kit](https://stories.tuwa.io/) (Stage 4). Nova Connect renders Satellite Connect's state as connect modals, Pulsar reads the last connection it saves, and its watchers keep the wallet in line with a SIWX session; all of them are optional.
 
 Inside the monorepo, packages are split into two layers:
 
@@ -26,7 +26,7 @@ Inside the monorepo, packages are split into two layers:
 ### Layer 4: Chains and React (L4)
 
 - **[`@tuwaio/satellite-evm`](./packages/satellite-evm)**: the EVM adapter and connections watcher, the contract account check and wagmi config helpers (default transports, Safe options, an impersonation connector). Peer dependencies: `@tuwaio/orbit-evm`, `@wagmi/core`, `viem`.
-- **[`@tuwaio/satellite-solana`](./packages/satellite-solana)**: the Solana adapter, connections watcher and message signer. Peer dependencies: `@tuwaio/orbit-solana`, `@solana/kit` and the `@wallet-standard` packages.
+- **[`@tuwaio/satellite-solana`](./packages/satellite-solana)**: the Solana adapter, the connections watcher and a view-only wallet for development. Peer dependencies: `@tuwaio/orbit-solana`, `@solana/kit` and the `@wallet-standard` packages.
 - **[`@tuwaio/satellite-react`](./packages/satellite-react)**: the provider, the store hook and the chain watcher components (`@tuwaio/satellite-react/evm`, `@tuwaio/satellite-react/solana`). Peer dependencies: `react`, `zustand`, plus the chain packages of the entry points you import.
 
 The EVM and Solana packages have `@tuwaio/satellite-core` as a peer dependency. The former `@tuwaio/satellite-siwe-next-auth` package is deprecated and no longer part of this repository: use [SIWX](https://siwx.docs.tuwa.io/) (`@tuwaio/siwx-react`, `@tuwaio/siwx-server`).

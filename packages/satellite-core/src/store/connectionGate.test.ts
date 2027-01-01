@@ -311,5 +311,71 @@ describe('a connection gate', () => {
       expect(store.getState().activeConnection).toBeUndefined();
       expect(store.getState().connections[METAMASK]).toBeDefined();
     });
+
+    it('does not restore a disconnected wallet when disconnectAll runs during switchConnection gate', async () => {
+      const { store } = await twoWallets();
+      const question = questionOf();
+      const gate = vi.fn(() => question.answer);
+      store.getState().setConnectionGate(gate);
+
+      const switching = store.getState().switchConnection(METAMASK);
+      await vi.waitFor(() => expect(gate).toHaveBeenCalledTimes(1));
+
+      // Clear last saved marker so we can also confirm switchConnection does not rewrite it
+      lastConnectedConnectorHelpers.removeLastConnectedConnector();
+      await store.getState().disconnectAll();
+
+      expect(store.getState().activeConnection).toBeUndefined();
+      expect(store.getState().connections).toEqual({});
+
+      question.pass();
+      await switching;
+
+      expect(store.getState().activeConnection).toBeUndefined();
+      expect(store.getState().connections).toEqual({});
+      expect(lastSaved()).toBeUndefined();
+    });
+
+    it('does not restore a disconnected candidate wallet when disconnectAll runs during disconnect gate', async () => {
+      const { store } = await twoWallets();
+      const question = questionOf();
+      const gate = vi.fn(() => question.answer);
+      store.getState().setConnectionGate(gate);
+
+      const disconnecting = store.getState().disconnect(RABBY);
+      await vi.waitFor(() => expect(gate).toHaveBeenCalledTimes(1));
+
+      await store.getState().disconnectAll();
+      expect(store.getState().activeConnection).toBeUndefined();
+      expect(store.getState().connections).toEqual({});
+
+      question.pass();
+      await disconnecting;
+
+      expect(store.getState().activeConnection).toBeUndefined();
+      expect(store.getState().connections).toEqual({});
+    });
+
+    it('does not restore a stale activeConnection when disconnectAll runs during non-active adapter disconnect', async () => {
+      const { adapter, store } = await twoWallets();
+      const disconnectGate = questionOf();
+      adapter.disconnect.mockImplementationOnce(async () => {
+        await disconnectGate.answer;
+      });
+
+      // METAMASK is non-active (RABBY is active)
+      const disconnecting = store.getState().disconnect(METAMASK);
+      await vi.waitFor(() => expect(adapter.disconnect).toHaveBeenCalledTimes(1));
+
+      await store.getState().disconnectAll();
+      expect(store.getState().activeConnection).toBeUndefined();
+      expect(store.getState().connections).toEqual({});
+
+      disconnectGate.pass();
+      await disconnecting;
+
+      expect(store.getState().activeConnection).toBeUndefined();
+      expect(store.getState().connections).toEqual({});
+    });
   });
 });

@@ -6,38 +6,6 @@ Props for the [EVMConnectorsWatcher](/packages/satellite-react/evm/functions/EVM
 
 ## Properties
 
-### ~~siwe?~~
-
-> `optional` **siwe?**: `object`
-
-Defined in: [satellite-react/src/evm/EVMConnectorsWatcher.tsx:30](https://github.com/TuwaIO/satellite-connect/blob/main/packages/satellite-react/src/evm/EVMConnectorsWatcher.tsx#L30)
-
-Legacy SIWE state, used only when `siwx` is not passed.
-
-#### ~~enabled?~~
-
-> `optional` **enabled?**: `boolean`
-
-Whether sign-in is enabled. `false` turns off the disconnect on rejection.
-
-#### ~~isRejected?~~
-
-> `optional` **isRejected?**: `boolean`
-
-Whether the user rejected the sign-in or it failed.
-
-#### ~~isSignedIn?~~
-
-> `optional` **isSignedIn?**: `boolean`
-
-Whether the user is signed in.
-
-#### Deprecated
-
-Pass `siwx` instead.
-
-***
-
 ### siwx?
 
 > `optional` **siwx?**: [`SatelliteSiwxState`](/packages/satellite-core/interfaces/SatelliteSiwxState.md)

@@ -20,6 +20,29 @@ import { connect, disconnect, unwrapUiWalletHandles } from '../utils/connectionU
 import { createSolanaMessageSigner, SolanaSignerTarget } from '../utils/signerUtils';
 
 /**
+ * How long a balance may take, in milliseconds. A client over several URLs leaves a silent one after 10 seconds by itself, and
+ * this gives it the time to ask the others.
+ */
+const BALANCE_LIMIT_MS = 30_000;
+
+/**
+ * Options of {@link satelliteSolanaAdapter}: the RPC URLs, and the SNS lookups of `getName` and `getAvatar`, each off
+ * by default.
+ */
+export interface SatelliteSolanaAdapterOptions extends SolanaRPCUrls {
+  /**
+   * Let `getName` ask the Bonfida SNS API (`sns-api.bonfida.com`) for the favorite `.sol` domain of an address, which
+   * the request carries. Off by default, and then `getName` returns the address.
+   */
+  snsName?: boolean;
+  /**
+   * Let `getAvatar` ask the Bonfida SNS image API (`image-api.bonfida.com`) for the picture of a `.sol` domain, which
+   * the request carries. Off by default, and then every avatar is an identicon drawn here.
+   */
+  snsAvatar?: boolean;
+}
+
+/**
  * Creates the Solana adapter for the Satellite Connect store (`createSatelliteConnectStore` from
  * `@tuwaio/satellite-core` or `SatelliteConnectProvider` from `@tuwaio/satellite-react`). It implements
  * `SatelliteAdapter` with the Wallet Standard and `@solana/kit`:
@@ -36,9 +59,9 @@ import { createSolanaMessageSigner, SolanaSignerTarget } from '../utils/signerUt
  *   account, the cluster moniker of the requested chain (the genesis-hash chain ID
  *   `"solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"`, `"solana:devnet"` and `"devnet"` all become `"devnet"`), the
  *   RPC URL of that cluster from `rpcUrls` (the first of several), the wallet icon, the Wallet Standard handles and
- *   a `signMessage` created with {@link createSolanaMessageSigner}. When `rpcUrls` has no URL for the cluster,
- *   `getRpcUrlForCluster` from `@tuwaio/orbit-solana` returns the public endpoint of that cluster (the mainnet-beta one
- *   for `localnet`, and for every cluster with `@tuwaio/orbit-solana` 0.3.1 and earlier).
+ *   a `signMessage` made with `createSolanaMessageSigner` of `@tuwaio/orbit-solana`. When `rpcUrls` has no URL for the
+ *   cluster, the connection gets the public endpoint of that cluster. `localnet` has none: `connect` then rejects before
+ *   the wallet is asked.
  * - `reconnect` restores a wallet without a prompt, for `initializeAutoConnect`: `standard:connect` with `silent: true`
  *   returns the accounts that already authorize the app, and the connection is built as by `connect`. It resolves to
  *   `undefined` when the wallet returns no accounts or rejects (Phantom rejects a silent connect when the app is not
@@ -52,15 +75,18 @@ import { createSolanaMessageSigner, SolanaSignerTarget } from '../utils/signerUt
  *   `chainId` and `rpcURL` to the new cluster, and does nothing when the requested chain is the current cluster in
  *   another form.
  * - `getBalance` reads the balance with `getBalance` over RPC, through the next URL of the cluster when one does not
- *   answer, and returns it in SOL.
+ *   answer, and returns it in SOL. It rejects after 30 seconds without an answer.
  * - `getExplorerUrl(url?, chainId?)` builds a Solana Explorer link (`explorer.solana.com`).
- * - `getName` and `getAvatar` resolve SNS names and avatars with `@tuwaio/orbit-solana` (Bonfida APIs, cached in
- *   memory); `getName` returns the address when there is no name. There is no `getAddress` and no contract check.
+ * - `getName` and `getAvatar` come from `@tuwaio/orbit-solana` and send nothing by default: `getName` returns the
+ *   address and `getAvatar` an identicon drawn here. With `snsName` and `snsAvatar` they ask the Bonfida SNS APIs for
+ *   the name of an address and the picture of a domain, and keep the answers in memory. There is no `getAddress` and
+ *   no contract check.
  * - `switchConnection` runs `standard:connect` of the wallet again.
  *
- * @param params - Adapter options: `rpcUrls`, the RPC URL for each cluster moniker (`mainnet`, `devnet`, `testnet`,
- * `localnet`), or several of them, the preferred one first. The URLs are kept in memory, and the first of a cluster is
- * the `rpcURL` of its connection; they are not saved to `localStorage`.
+ * @param params - Adapter options ({@link SatelliteSolanaAdapterOptions}): `rpcUrls`, the RPC URL for each cluster
+ * moniker (`mainnet`, `devnet`, `testnet`, `localnet`), or several of them, the preferred one first. The URLs are kept
+ * in memory, and the first of a cluster is the `rpcURL` of its connection; they are not saved to `localStorage`.
+ * `snsName` and `snsAvatar` allow the SNS lookups.
  * @returns The Solana adapter.
  *
  * @example
@@ -77,7 +103,9 @@ import { createSolanaMessageSigner, SolanaSignerTarget } from '../utils/signerUt
  */
 export function satelliteSolanaAdapter({
   rpcUrls,
-}: SolanaRPCUrls): SatelliteAdapter<ConnectorSolana, SolanaConnection> {
+  snsName = false,
+  snsAvatar = false,
+}: SatelliteSolanaAdapterOptions): SatelliteAdapter<ConnectorSolana, SolanaConnection> {
   // The wallets this adapter connected in this page and has not disconnected, by connector type. A wallet can have
   // accounts because other code or another store of the page connected it: those are never disconnected here
   const ownConnections = new Map<ConnectorType, SolanaConnection>();
@@ -97,8 +125,10 @@ export function satelliteSolanaAdapter({
     if (!connector) throw new Error('Cannot find connector with this wallet type');
 
     try {
-      const { uiWallet, accounts: connectedAccount } = await connect(connector as UiWallet, input);
+      // Before the wallet is asked: a cluster without an RPC URL (`localnet` when `rpcUrls` has none) is no connection
       const cluster = getCluster({ cluster: chainId as string });
+      const rpcURL = getRpcUrlForCluster({ cluster: cluster as SolanaClusterMoniker, rpcUrls });
+      const { uiWallet, accounts: connectedAccount } = await connect(connector as UiWallet, input);
       // Extract raw wallet standard objects from UI handles
       const { wallet: rawWallet, account: rawAccount } = unwrapUiWalletHandles(uiWallet, connectedAccount[0]);
 
@@ -112,10 +142,7 @@ export function satelliteSolanaAdapter({
         connectorType,
         address: connectedAccount[0].address,
         chainId: cluster,
-        rpcURL: getRpcUrlForCluster({
-          cluster: cluster as SolanaClusterMoniker,
-          rpcUrls,
-        }),
+        rpcURL,
         isConnected: true,
         isContractAddress: false,
         icon: uiWallet?.icon?.trim(),
@@ -177,24 +204,35 @@ export function satelliteSolanaAdapter({
 
     watchConnectors: (onChange) => watchAvailableSolanaConnectors(onChange),
 
-    async checkAndSwitchNetwork(chainId, currentChainId, updateActiveWallet) {
+    async checkAndSwitchNetwork(chainId, currentChainId, updateActiveWallet, connectorType) {
       const cluster = getCluster({ cluster: chainId as string });
       // `solana:devnet` and the genesis-hash chain ID of devnet name the cluster the connection is already on
       const currentCluster = currentChainId === undefined ? undefined : getCluster({ cluster: String(currentChainId) });
-      if (currentCluster !== cluster && updateActiveWallet) {
-        updateActiveWallet({
-          chainId: cluster,
-          rpcURL: getRpcUrlForCluster({
-            cluster: cluster as SolanaClusterMoniker,
-            rpcUrls,
-          }),
+      if (currentCluster !== cluster) {
+        const rpcURL = getRpcUrlForCluster({
+          cluster: cluster as SolanaClusterMoniker,
+          rpcUrls,
         });
+        // Keep the adapter's in-memory connection record in sync when the target connectorType is known
+        const ownConn = connectorType ? ownConnections.get(connectorType) : undefined;
+        if (connectorType && ownConn) {
+          ownConnections.set(connectorType, { ...ownConn, chainId: cluster, rpcURL });
+        }
+        if (updateActiveWallet) {
+          // Include connectorType when provided so updating a non-active Solana wallet
+          // never overwrites an active connection of another chain family.
+          updateActiveWallet({
+            ...(connectorType ? { connectorType } : {}),
+            chainId: cluster,
+            rpcURL,
+          });
+        }
       }
     },
 
     getBalance: async (address, chainId) => {
       const rpc = createSolanaRPC({ rpcUrlOrMoniker: getCluster({ cluster: chainId as string }), rpcUrls });
-      const balance = await rpc.getBalance(adr(address)).send();
+      const balance = await rpc.getBalance(adr(address)).send({ abortSignal: AbortSignal.timeout(BALANCE_LIMIT_MS) });
       return {
         value: decimalFixedPointToString(lamportsToSol(balance.value)),
         symbol: 'SOL',
@@ -205,10 +243,10 @@ export function satelliteSolanaAdapter({
       return getSolanaExplorerLink(url, chainId);
     },
     async getName(address) {
-      return getSolanaAddressName(address);
+      return getSolanaAddressName(address, { snsName });
     },
     async getAvatar(name) {
-      return getSolanaAddressAvatar(name);
+      return getSolanaAddressAvatar(name, { snsAvatar });
     },
 
     switchConnection: async (connectorType) => {

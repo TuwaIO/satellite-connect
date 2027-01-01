@@ -122,14 +122,24 @@ export function createSolanaConnectionsWatcher(
    *
    * @internal
    */
-  const handleSiwxRejection = (): void => {
+  const handleSiwxRejection = (): boolean => {
     const isRejected = siwx?.isRejected || siwx?.status === 'error';
     const isSignedIn = siwx?.isSignedIn ?? siwx?.isAuthenticated ?? false;
     const isEnabled = siwx?.enabled !== false;
 
-    if (isEnabled && !isSignedIn && isRejected && activeConnection) {
+    // Only disconnect connections belonging to the Solana adapter family so a Solana watcher
+    // never tears down an active EVM wallet when SIWX is rejected.
+    if (
+      isEnabled &&
+      !isSignedIn &&
+      isRejected &&
+      activeConnection &&
+      getAdapterFromConnectorType(activeConnection.connectorType) === OrbitAdapter.SOLANA
+    ) {
       disconnect(activeConnection.connectorType);
+      return true;
     }
+    return false;
   };
 
   /**
@@ -148,22 +158,30 @@ export function createSolanaConnectionsWatcher(
       (wallet) => getConnectorTypeFromName(OrbitAdapter.SOLANA, wallet.name) === activeConnection.connectorType,
     );
 
-    const activeAddress = matchingWallet?.accounts[0]?.address;
-    const sessionAddress = siwx?.address ?? siwx?.session?.address;
-    // The session account is a CAIP-10 account ID or a plain address; base58 is compared exactly
-    const sessionAccount = sessionAddress && (parseCaip10AccountId(sessionAddress)?.address ?? sessionAddress);
-    const isSignedIn = siwx?.isSignedIn ?? siwx?.isAuthenticated ?? false;
-
-    // Disconnect if address switched without matching SIWX session
-    if (isSignedIn && activeAddress && sessionAccount && activeAddress !== sessionAccount) {
+    // Disconnect when the wallet extension disappears from the registry or revokes all accounts
+    // so the store never keeps a stale `isConnected: true` entry for a vanished wallet.
+    if (!matchingWallet || matchingWallet.accounts.length === 0) {
       disconnect(activeConnection.connectorType);
       return;
     }
 
-    const isRejected = siwx?.isRejected || siwx?.status === 'error';
+    const activeAddress = matchingWallet.accounts[0]?.address;
+    const sessionAddress = siwx?.address ?? siwx?.session?.address;
+    // The session account is a CAIP-10 account ID or a plain address; base58 is compared exactly
+    const sessionAccount = sessionAddress && (parseCaip10AccountId(sessionAddress)?.address ?? sessionAddress);
+    const isEnabled = siwx?.enabled !== false;
+    const isSignedIn = siwx?.isSignedIn ?? siwx?.isAuthenticated ?? false;
+
+    // Disconnect if address switched without matching SIWX session (only while SIWX is enabled)
+    if (isEnabled && isSignedIn && activeAddress && sessionAccount && activeAddress !== sessionAccount) {
+      disconnect(activeConnection.connectorType);
+      return;
+    }
+
+    const isRejected = isEnabled && (siwx?.isRejected || siwx?.status === 'error');
 
     // Skip processing if there's a connection error or SIWX is rejected to prevent conflicting updates
-    if (!connectionError && !isRejected && matchingWallet) {
+    if (!connectionError && !isRejected) {
       const account = matchingWallet.accounts[0];
 
       // Extract raw wallet standard objects from UI handles
@@ -190,17 +208,12 @@ export function createSolanaConnectionsWatcher(
         updateActiveConnection(newState);
       }
     }
-
-    if (matchingWallet?.accounts.length === 0 && activeConnection.connectorType) {
-      disconnect(activeConnection.connectorType);
-    }
   };
 
-  // Process initial SIWX rejection state
-  handleSiwxRejection();
-
-  // Execute initial wallet state processing
-  handleSolanaWalletChanges();
+  // Process initial SIWX rejection state; skip wallet reconciliation if already disconnected
+  if (!handleSiwxRejection()) {
+    handleSolanaWalletChanges();
+  }
 
   /**
    * Return a cleanup function.
